@@ -1,7 +1,8 @@
 import { useActionMutation as useMutation } from "../../ui/action-mutation";
 import { SystemAlert as Alert, useFeedback } from "../../ui/feedback";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { AppState, FlatList, Linking, Platform, Pressable, RefreshControl, StyleSheet, View } from "react-native";
+import { AppState, FlatList, Keyboard, Linking, Platform, Pressable, StyleSheet, View } from "react-native";
+import { SilentRefreshControl } from "../../ui/silent-refresh-control";
 import { ChatKeyboardLayout } from "../../ui/chat-keyboard-layout";
 import { router, useIsFocused } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -151,12 +152,9 @@ export function ConversationsScreen() {
           contentContainerStyle={styles.listContent}
           ListHeaderComponent={query.isError && items.length ? <InlineNotice message={userMessage(query.error, "تعذّر تحديث المحادثات.")} onRetry={() => void query.refetch()} busy={query.isFetching} /> : undefined}
           refreshControl={
-            <RefreshControl
+            <SilentRefreshControl
               refreshing={query.isRefetching}
               onRefresh={() => void query.refetch()}
-              tintColor={palette.primary}
-              colors={[palette.primary]}
-              progressBackgroundColor={palette.surface}
             />
           }
           renderItem={({ item }) => {
@@ -406,7 +404,6 @@ export function ConversationScreen({
     },
     onSuccess: async () => {
       setBody("");
-      feedback.success("تم إرسال الرسالة");
       sendAttempt.current = null;
       bottomAnchor.followLatest();
       await reconcile();
@@ -461,6 +458,7 @@ export function ConversationScreen({
     ]);
   };
   const shareContact = () => {
+    Keyboard.dismiss();
     if (!user?.phoneNumber) {
       Alert.alert(
         "أضف رقم التواصل أولًا",
@@ -639,15 +637,6 @@ export function ConversationScreen({
             data={messages}
             keyExtractor={(message) => message.id}
             contentContainerStyle={local.messages}
-            refreshControl={
-              <RefreshControl
-                refreshing={query.isRefetching}
-                onRefresh={() => void query.refetch()}
-                tintColor={palette.primary}
-                colors={[palette.primary]}
-                progressBackgroundColor={palette.surface}
-              />
-            }
             {...(Platform.OS === "web" ? {
               onWheel: () => bottomAnchor.noteUserIntent(),
               onTouchMove: () => bottomAnchor.noteUserIntent(),

@@ -2,13 +2,10 @@ import * as SecureStore from "expo-secure-store";
 import * as Crypto from "expo-crypto";
 import type { UIMessage } from "ai";
 import { getApiBaseUrl } from "../../core/api";
-import { isCreationChoiceMessage } from "./context";
-import { readHamadDraftUi } from "./drafts";
 
 type History = {
   conversationId: string;
   messages: UIMessage[];
-  creationMethod: boolean;
 };
 type Manifest = { chunks: number; updatedAt: number; slot?: 0 | 1 };
 const indexKey = "hamad.history.index.v1";
@@ -67,7 +64,6 @@ async function eraseHistory(key: string) {
 }
 function textOnly(messages: UIMessage[]): UIMessage[] {
   let budget = 20_000;
-  let savedDraftMemory = false;
   const safe: UIMessage[] = [];
   for (const message of [...messages].reverse()) {
     if (message.role !== "user" && message.role !== "assistant") continue;
@@ -78,21 +74,10 @@ function textOnly(messages: UIMessage[]): UIMessage[] {
       .slice(0, 12_000);
     if (!text || safe.length >= 48 || text.length > budget) continue;
     budget -= text.length;
-    const metadata: { creationChoice?: true; hamadDraftMemory?: string; hamadDraftUi?: { active: { title: string; expires: number } } } = {};
-    if (isCreationChoiceMessage(message)) metadata.creationChoice = true;
-    const memory = (message.metadata as { hamadDraftMemory?: unknown } | undefined)?.hamadDraftMemory;
-    if (message.role === "assistant" && !savedDraftMemory && typeof memory === "string"
-      && memory.length <= 2_400 && /^[\w-]+\.[\w-]{43}$/.test(memory)) {
-      metadata.hamadDraftMemory = memory;
-      const { active } = readHamadDraftUi(message.metadata);
-      if (active && active.expires > Date.now()) metadata.hamadDraftUi = { active };
-      savedDraftMemory = true;
-    }
     safe.unshift({
       id: message.id,
       role: message.role,
       parts: [{ type: "text", text }],
-      ...(Object.keys(metadata).length ? { metadata } : {}),
     });
   }
   return safe;
@@ -129,7 +114,6 @@ export async function readAssistantHistory(
     return {
       conversationId: saved.conversationId,
       messages: textOnly(saved.messages),
-      creationMethod: saved.creationMethod === true,
     };
   }).catch(() => null);
   operations = read;
@@ -141,7 +125,6 @@ export function writeAssistantHistory(ownerId: string, state: History) {
   const snapshot = {
     conversationId: state.conversationId,
     messages: textOnly(state.messages),
-    creationMethod: state.creationMethod,
   };
   const run = async () => {
     if (started !== epoch) return;

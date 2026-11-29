@@ -239,7 +239,7 @@ function MarketFilterContent({ filters, categories, cities, onApply, onClose }: 
                     onSelect: (id) => update({ sort: id }) })} />
                 </Card>
                 <Card>
-                  <AppText variant="label">السعر (ريال)</AppText>
+                  <AppText variant="label">السعر بالريال السعودي</AppText>
                   <View style={s.range}>
                     <View style={{ flex: 1 }}><Field label="من" placeholder="أقل سعر" keyboardType="decimal-pad" value={draft.minPrice || ""} onChangeText={(value) => updateNumber("minPrice", value)} /></View>
                     <View style={{ flex: 1 }}><Field label="إلى" placeholder="أعلى سعر" keyboardType="decimal-pad" value={draft.maxPrice || ""} onChangeText={(value) => updateNumber("maxPrice", value)} /></View>

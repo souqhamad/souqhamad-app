@@ -44,6 +44,42 @@ function harness(refreshers) {
 
 const settle = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
 
+test("silent pull-to-refresh forwards the scroll view and refresh callback without starting the indicator", () => {
+  const filename = path.resolve(__dirname, "../src/ui/silent-refresh-control.tsx");
+  const source = ts.transpileModule(fs.readFileSync(filename, "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText;
+  const exports = {};
+  const Platform = { OS: "android" };
+  const RefreshControl = Symbol("native refresh control");
+  vm.runInNewContext(source, { exports, require: name => {
+    if (name === "react-native") return { Platform, RefreshControl };
+    if (name === "react/jsx-runtime") return { jsx: (type, props) => ({ type, props }) };
+    throw Error(`Unexpected dependency: ${name}`);
+  } });
+  const children = Symbol("native scroll view");
+  const style = { flex: 1 };
+  let calls = 0;
+  const inputs = { children, style, onRefresh: () => { calls++; } };
+  for (const os of ["android", "ios"]) {
+    Platform.OS = os;
+    const idle = exports.SilentRefreshControl({ ...inputs, refreshing: false });
+    assert.equal(idle.type, RefreshControl);
+    assert.equal(idle.props.children, children);
+    assert.equal(idle.props.style, style);
+    assert.equal(idle.props.refreshing, false);
+    assert.equal(idle.props.tintColor, "transparent");
+    assert.equal(idle.props.colors[0], "transparent");
+    assert.equal(idle.props.progressBackgroundColor, "transparent");
+    assert.equal(idle.props.progressViewOffset, os === "android" ? -160 : undefined);
+    idle.props.onRefresh();
+    const busy = exports.SilentRefreshControl({ ...inputs, refreshing: true });
+    assert.equal(busy.props.refreshing, false);
+    assert.equal(busy.props.onRefresh, undefined);
+  }
+  assert.equal(calls, 2);
+});
+
 test("background refetches leave the native refresh indicator inactive", async () => {
   const listings = deferred();
   const bootstrap = deferred();

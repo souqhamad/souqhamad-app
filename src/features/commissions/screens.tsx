@@ -1,11 +1,11 @@
 import { useActionMutation as useMutation } from "../../ui/action-mutation";
 import { useFeedback } from "../../ui/feedback";
+import { SilentRefreshControl } from "../../ui/silent-refresh-control";
 import { createThemedStyles } from "../../ui/theme-context";
 import React, { useState } from "react";
 import {
   FlatList,
   Pressable,
-  RefreshControl,
   StyleSheet,
   View,
 } from "react-native";
@@ -135,7 +135,7 @@ function CommissionRow({
       {(item.status === "pending_amount" || item.status === "due") && (
         <View style={styles.stack}>
           <Field
-            label="قيمة البيع النهائية (ر.س)"
+            label="قيمة البيع النهائية بالريال السعودي"
             value={amount}
             onChangeText={setAmount}
             keyboardType="decimal-pad"
@@ -223,15 +223,12 @@ export function CommissionsScreen() {
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.listContent}
           refreshControl={
-            <RefreshControl
+            <SilentRefreshControl
               refreshing={query.isRefetching || payment.isRefetching}
               onRefresh={() => {
                 void query.refetch();
                 void payment.refetch();
               }}
-              tintColor={palette.primary}
-              colors={[palette.primary]}
-              progressBackgroundColor={palette.surface}
             />
           }
           ListHeaderComponent={

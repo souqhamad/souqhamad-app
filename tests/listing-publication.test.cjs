@@ -64,7 +64,7 @@ function harness(options = {}) {
       assert.deepEqual(settings.expectedIdentity, identity);
       requests.push({ method, url, body, key: settings.idempotencyKey });
       if (method === "POST") {
-        listing ??= { ...body, id: "saved-listing", sellerId: "account-a", images: [], status: "draft", createdAt: "2026-11-04T00:00:00.000Z", updatedAt: "2026-11-04T00:00:00.000Z" };
+        listing ??= { ...body, id: "saved-listing", sellerId: "account-a", images: [], status: "submitting", createdAt: "2026-11-04T00:00:00.000Z", updatedAt: "2026-11-04T00:00:00.000Z" };
         keys.set(settings.idempotencyKey, listing.id);
       } else if (method === "PATCH" && body.action === "publish") listing.status = options.publicationStatus ?? "published";
       else if (method === "PATCH" && body.action === "set_primary") listing.images.forEach(image => { image.isPrimary = url.endsWith(image.id); });
@@ -98,7 +98,9 @@ test("a handed-off publication keeps running without screen subscribers and anno
   unsubscribe();
   await until(() => h.coordinator.getSnapshot()[0].photos[0].readyId);
   assert.equal(h.completed.length, 0);
-  assert.equal(h.requests.some(call => call.body?.action === "publish"), false);
+  assert.equal(h.requests.some(call => call.method === "PATCH" && call.body?.action === "publish"), false);
+  assert.equal(h.requests.find(call => call.method === "POST")?.body.imageCount, 2);
+  assert.equal(h.requests.find(call => call.method === "POST")?.body.action, "publish");
   processing.resolve();
   await until(() => h.completed.length === 1);
   assert.equal(h.listing.images.length, 2);
@@ -123,7 +125,7 @@ test("duplicate handoffs and an ambiguous create response reuse one operation an
   assert.deepEqual(createCalls.map(call => call.key), [input.id, input.id]);
   assert.equal(h.keys.size, 1);
   assert.equal(h.uploads[0].key, before.photos[0].key);
-  assert.equal(h.requests.find(call => call.body?.action === "publish").key, before.publishKey);
+  assert.equal(h.requests.find(call => call.method === "PATCH" && call.body?.action === "publish").key, before.publishKey);
 });
 
 test("a later image failure keeps successful images and submitted input, and retry uploads only the remaining photo", async () => {
@@ -137,7 +139,7 @@ test("a later image failure keeps successful images and submitted input, and ret
   assert.ok(h.coordinator.getSnapshot()[0].photos[0].readyId);
   assert.equal(h.coordinator.getSnapshot()[0].photos[1].readyId, undefined);
   assert.equal(h.coordinator.getSnapshot()[0].body.description, input.body.description);
-  assert.equal(h.requests.some(call => call.body?.action === "publish"), false);
+  assert.equal(h.requests.some(call => call.method === "PATCH" && call.body?.action === "publish"), false);
   h.coordinator.retry(input.id);
   await until(() => h.completed.length === 1);
   assert.deepEqual(h.uploads.map(call => call.asset.name), ["0.jpg", "1.jpg", "1.jpg"]);
@@ -145,7 +147,7 @@ test("a later image failure keeps successful images and submitted input, and ret
   assert.equal(h.requests.filter(call => call.method === "POST").length, 1);
 });
 
-test("reopening resumes the saved draft and retained image keys without repeating successful photos", async () => {
+test("reopening resumes the accepted submission and retained image keys without repeating successful photos", async () => {
   const paused = gate(); let pause = true;
   const h = harness({ direct: false, upload: asset => asset.name === "1.jpg" && pause ? paused.promise : undefined });
   const input = h.input();
@@ -180,7 +182,7 @@ test("an account switch blocks late save results, future publication and callbac
 test("a lost publish response reconciles the authoritative status instead of republishing or claiming premature success", async () => {
   let loseResponse = true;
   const h = harness({ request: call => {
-    if (call.body?.action === "publish" && loseResponse) { loseResponse = false; throw new Error("lost publish acknowledgement"); }
+    if (call.method === "PATCH" && call.body?.action === "publish" && loseResponse) { loseResponse = false; throw new Error("lost publish acknowledgement"); }
   } });
   const input = h.input(0);
   await h.coordinator.enqueue(input);
@@ -189,7 +191,7 @@ test("a lost publish response reconciles the authoritative status instead of rep
   assert.equal(h.completed.length, 0);
   h.coordinator.retry(input.id);
   await until(() => h.completed.length === 1);
-  assert.equal(h.requests.filter(call => call.body?.action === "publish").length, 1);
+  assert.equal(h.requests.filter(call => call.method === "PATCH" && call.body?.action === "publish").length, 1);
 });
 
 test("a successful publication uses its committed response without requiring a second confirmation request", async () => {
@@ -201,25 +203,25 @@ test("a successful publication uses its committed response without requiring a s
   assert.equal(h.completed[0].status, "published");
   assert.equal(h.completed[0].images.length, 6);
   assert.equal(h.requests.filter(call => call.method === "GET").length, 1);
-  assert.equal(h.requests.filter(call => call.body?.action === "publish").length, 1);
+  assert.equal(h.requests.filter(call => call.method === "PATCH" && call.body?.action === "publish").length, 1);
 });
 
 for (const failure of [{ status: 0, code: "network" }, { status: 0, code: "aborted" }, { status: 503, code: "http_503" }]) {
   test(`an uncertain publication ${failure.code} is reconciled immediately without a second mutation`, async () => {
     const h = harness({ request: call => {
-      if (call.body?.action === "publish") throw Object.assign(new Error("acknowledgement_lost"), failure);
+      if (call.method === "PATCH" && call.body?.action === "publish") throw Object.assign(new Error("acknowledgement_lost"), failure);
     } });
     await h.coordinator.enqueue(h.input(2));
     await until(() => h.completed.length === 1);
     assert.equal(h.completed[0].status, "published");
     assert.equal(h.completed[0].images.length, 2);
-    assert.equal(h.requests.filter(call => call.body?.action === "publish").length, 1);
+    assert.equal(h.requests.filter(call => call.method === "PATCH" && call.body?.action === "publish").length, 1);
   });
 }
 
 test("a transient publication failure with an unpublished server state remains retryable and cannot claim success", async () => {
   const h = harness({ request: call => {
-    if (call.body?.action === "publish") {
+    if (call.method === "PATCH" && call.body?.action === "publish") {
       call.listing.status = "draft";
       throw Object.assign(new Error("server_temporarily_unavailable"), { status: 503, code: "http_503" });
     }
@@ -228,7 +230,7 @@ test("a transient publication failure with an unpublished server state remains r
   await until(() => h.coordinator.getSnapshot()[0].phase === "failed");
   assert.equal(h.completed.length, 0);
   assert.equal(h.listing.status, "draft");
-  assert.equal(h.requests.filter(call => call.body?.action === "publish").length, 1);
+  assert.equal(h.requests.filter(call => call.method === "PATCH" && call.body?.action === "publish").length, 1);
 });
 
 test("server review remains review and a stale list does not remove the truthful local snapshot", async () => {
@@ -260,7 +262,7 @@ test("a renewed image reservation key is retained even when its current upload f
 
 test("a missing required image in the final server response cannot trigger a successful publication callback", async () => {
   const h = harness({ request: call => {
-    if (call.body?.action === "publish") call.listing.images = [];
+    if (call.method === "PATCH" && call.body?.action === "publish") call.listing.images = [];
   } });
   await h.coordinator.enqueue(h.input(1));
   await until(() => h.coordinator.getSnapshot()[0].phase === "failed");

@@ -54,15 +54,14 @@ function source(runtimeClock, react = {}, api = {}) {
 }
 function harness() {
   const timer = clock();
-  const requests = [], applied = [], feedback = [];
+  const requests = [], applied = [];
   const { createCategorySuggestionSession } = source(timer);
   const session = createCategorySuggestionSession({
     request: (title, signal) => { const response = deferred(); requests.push({ title, signal, ...response }); return response.promise; },
     onSuggestion: (suggestion, scope) => applied.push({ suggestion, scope }),
-    onFeedback: value => feedback.push(value),
   });
   const update = (changes = {}) => session.update({ ownerId: "owner-a", title: "سيارة للبيع", categories, enabled: true, ...changes });
-  return { timer, requests, applied, feedback, session, update };
+  return { timer, requests, applied, session, update };
 }
 
 test("classification waits 600ms after the last title and validates the returned car selection", async () => {
@@ -76,7 +75,6 @@ test("classification waits 600ms after the last title and validates the returned
   h.requests[0].resolve({ status: "suggested", category: "cars", categoryOption: "toyota", carModel: "camry" });
   await flush();
   assert.deepEqual(json(h.applied), [{ suggestion: { category: "cars", categoryOption: "toyota", carModel: "camry" }, scope: { ownerId: "owner-a", title: "تويوتا كامري" } }]);
-  assert.equal(h.feedback.at(-1).status, "suggested");
 });
 
 test("a title change aborts and ignores an older response even when it resolves last", async () => {
@@ -136,11 +134,9 @@ test("uncertain, unavailable and unknown category results leave manual classific
   const h = harness();
   for (const response of [{ status: "uncertain", category: null }, { status: "unavailable", category: null }, { status: "suggested", category: "invented" }, null]) {
     h.update(); h.timer.advance(600); h.requests.at(-1).resolve(response); await flush();
-    assert.equal(h.feedback.at(-1).status, "idle");
   }
   assert.equal(h.applied.length, 0);
   h.update(); h.timer.advance(600); h.requests.at(-1).reject(Object.assign(new Error("not configured"), { status: 503 })); await flush();
-  assert.equal(h.feedback.at(-1).status, "idle");
   assert.equal(h.applied.length, 0);
 });
 
@@ -179,7 +175,7 @@ test("the hook posts only the title to the existing API and cleanup aborts its s
   assert.equal(applied.length, 0);
 });
 
-test("classification can be locally disabled and re-enabled without changing chat consent", async () => {
+test("returning to the editor resumes automatic classification", async () => {
   const h = harness();
   h.update({ enabled: false }); h.timer.advance(1200);
   assert.equal(h.requests.length, 0);

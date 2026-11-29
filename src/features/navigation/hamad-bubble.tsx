@@ -56,7 +56,7 @@ export function HamadBubble({ visible }: { visible: boolean }) {
       setPoint(next);
     },
     onPanResponderRelease: (_, gesture) => {
-      if (Math.hypot(gesture.dx, gesture.dy) < 8) openAssistant("help");
+      if (Math.hypot(gesture.dx, gesture.dy) < 8) openAssistant();
       else void remember(current.current);
     },
     onPanResponderTerminate: () => { void remember(current.current); },
@@ -65,7 +65,7 @@ export function HamadBubble({ visible }: { visible: boolean }) {
   return <View
     accessible accessibilityRole="button" accessibilityLabel="فتح حمد"
     accessibilityHint="مساعد سوق حمد. يمكنك سحب الأيقونة لتغيير مكانها."
-    onAccessibilityTap={() => openAssistant("help")}
+    onAccessibilityTap={() => openAssistant()}
     {...responder.panHandlers}
     style={[s.bubble, { left: point.x, top: point.y }]}
   ><Image source={require("../../../assets/hamad-assistant-bubble.webp")} contentFit="contain" style={s.image} /></View>;

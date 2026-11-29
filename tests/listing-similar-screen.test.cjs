@@ -36,7 +36,7 @@ function harness(initial = {}) {
     useLocalSearchParams: () => ({ listingId: "source" }), useAuth: () => ({ user: null }),
     useBootstrap: () => ({ data: { categories: [] } }), useSafeAreaInsets: () => ({ bottom: 0 }),
     useQueryClient: () => ({}), useState: value => [typeof value === "function" ? value() : value, () => {}],
-    useRef: current => ({ current }), useLayoutEffect: fn => effects.push(fn), useMutation: () => ({}),
+    useRef: current => ({ current }), useEffect: () => {}, useLayoutEffect: fn => effects.push(fn), useMutation: () => ({}),
     useListingPhotoWindow: () => photoWindow,
     useQuery: options => { queries.push(options); return options.queryKey[0] === "listing" ? options.queryKey[2] === "similar" ? similar : base : {}; },
     Crypto: { randomUUID: () => "00000000-0000-4000-8000-000000000001" },

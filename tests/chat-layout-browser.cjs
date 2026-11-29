@@ -17,15 +17,9 @@ const latestUserMessage = "آخر رسالة في محادثة المعاينة 
 const shortMine = "شكرًا";
 const shortTheirs = "تمام";
 const assistantGreeting = "مرحبًا";
-const firstListingDescription = "آيفون 14 مستعمل في الرياض بسعر 1200 ريال";
+const listingQuestion = "كيف أنشر إعلانًا؟";
+const listingGuide = "افتح [نموذج الإعلان](/create/manual)، وأكمل البيانات، ثم أكّد النشر.";
 const latestAssistantMessage = "نهاية رد حمد في اختبار المعاينة";
-const draftListRequest = "أبغى أعدّل واحد من إعلاناتي السابقة";
-const draftEditRequest = "خل السعر ٥٠٠";
-const draftPageKey = "a".repeat(64) + ":0";
-const draftMemory = "h2_preview." + "c".repeat(43);
-const draftCards = ["مسودة المكتب", "مسودة الجوال"].map(title => ({
-  title, modified: "2026-11-23T08:00:00Z", price: 300, imageCount: 0,
-}));
 const assistantResponse = Array.from({ length: 16 }, (_, index) =>
   `فقرة معاينة ${index + 1}: هذه بيانات لاختبار تخطيط المحادثة فقط.`,
 ).join("\n\n") + `\n\n${latestAssistantMessage}`;
@@ -56,7 +50,7 @@ const conversation = {
 function headers() {
   return {
     "Access-Control-Allow-Origin": fixture.origin,
-    "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
+    "Access-Control-Allow-Methods": "GET,POST,PATCH,OPTIONS",
     "Access-Control-Allow-Headers": "Accept,Content-Type,Authorization,Idempotency-Key,X-Souq-Hamad-Commission-Agreement,X-Souq-Hamad-AI-Consent",
     "Cache-Control": "no-store",
   };
@@ -73,11 +67,24 @@ async function installChatFixtures(context) {
     return route.fulfill({ status: 200, contentType: "application/javascript", body: bundle.replace(nativeAlert,
       "static alert(title,message,buttons){const choice=globalThis.confirm(title+'\\n'+message)?'أوافق':'لاحقًا';buttons.find(button=>button.text===choice)?.onPress()}") });
   });
-  await context.route(`**/api/marketplace/conversations/${fixture.conversationId}`, route => {
+  const conversationWrites = [];
+  const thread = { ...conversation, messages: [...conversation.messages] };
+  await context.route("**/api/marketplace/conversations/" + fixture.conversationId, async route => {
     if (route.request().method() === "OPTIONS") return route.fallback();
+    const json = body => route.fulfill({ contentType: "application/json", headers: headers(), body: JSON.stringify(body) });
+    if (route.request().method() === "POST") {
+      const payload = route.request().postDataJSON();
+      conversationWrites.push(payload);
+      const message = {
+        id: "test-sent-" + conversationWrites.length, conversationId: thread.id, senderId: fixture.user.id,
+        type: "text", status: "sent", reasons: [], metadata: {},
+        body: payload.body || "تمت مشاركة رقم التواصل", createdAt: new Date().toISOString(),
+      };
+      thread.messages.push(message);
+      return json({ message });
+    }
     assert.equal(route.request().method(), "GET");
-    return route.fulfill({ contentType: "application/json", headers: headers(),
-      body: JSON.stringify({ conversation, blockStatus: { blocked: false, blockedByMe: false } }) });
+    return json({ conversation: thread, blockStatus: { blocked: false, blockedByMe: false } });
   });
   const assistantRequests = [];
   await context.route("**/api/chat", route => {
@@ -86,26 +93,9 @@ async function installChatFixtures(context) {
     const body = route.request().postDataJSON();
     assistantRequests.push(body);
     const latestText = body.messages.at(-1)?.parts.find(part => part.type === "text")?.text;
-    const offerChoice = latestText === firstListingDescription && body.creationMethod !== "chat";
-    let reply = offerChoice ? "كيف تفضّل إنشاء إعلانك؟"
-      : latestText === firstListingDescription ? "وصلت تفاصيل الإعلان." : assistantResponse;
-    let draftMetadata = {};
-    if (latestText === draftListRequest || body.hamadDraftAction?.type === "list") {
-      draftMetadata = { hamadDraftMemory: draftMemory, hamadDraftUi: { active: null,
-        page: { key: draftPageKey, hasNext: false, cards: draftCards } } };
-      reply = "مسودة المكتب\nمسودة الجوال";
-    } else if (body.hamadDraftAction?.type === "select" || latestText === draftEditRequest) {
-      const changed = latestText === draftEditRequest;
-      const draft = draftCards[changed ? 1 : body.hamadDraftAction.choice - 1];
-      draftMetadata = { hamadDraftMemory: draftMemory, hamadDraftUi: {
-        active: { title: draft.title, expires: Date.now() + 300_000 },
-        preview: { ...draft, price: changed ? 500 : draft.price, description: "وصف المسودة الظاهر في المعاينة" },
-      } };
-      reply = changed ? "حُفظ السعر في المسودة." : "تم اختيار المسودة.";
-    }
+    const reply = latestText === listingQuestion ? listingGuide : assistantResponse;
     const chunks = [
-      { type: "start", messageId: `layout-assistant-response-${assistantRequests.length}`,
-        messageMetadata: { creationChoice: offerChoice, ...draftMetadata } },
+      { type: "start", messageId: "layout-assistant-response-" + assistantRequests.length },
       { type: "text-start", id: "layout-text" },
       { type: "text-delta", id: "layout-text", delta: reply },
       { type: "text-end", id: "layout-text" },
@@ -115,7 +105,7 @@ async function installChatFixtures(context) {
       ...headers(), "x-vercel-ai-ui-message-stream": "v1",
     }, body: chunks.map(chunk => `data: ${JSON.stringify(chunk)}\n\n`).join("") + "data: [DONE]\n\n" });
   });
-  return assistantRequests;
+  return { requests: assistantRequests, conversationWrites };
 }
 
 async function composerRectangle(send) {
@@ -197,12 +187,12 @@ async function scenario(browser, name, callback) {
   const result = { name, passed: false, measurements: [] };
   report.scenarios.push(result);
   try {
-    const requests = await installChatFixtures(context);
+    const calls = await installChatFixtures(context);
     page.on("dialog", async dialog => {
       if (dialog.type() === "confirm" && dialog.message().includes("مشاركة البيانات مع الذكاء الاصطناعي")) await dialog.accept();
       else await dialog.dismiss();
     });
-    await callback({ page, result, requests });
+    await callback({ page, context, result, ...calls });
     result.passed = true;
     console.log(`PASS ${name}`);
   } catch (error) {
@@ -264,7 +254,7 @@ async function main() {
     });
     await scenario(browser, "hamad-conversation", async ({ page, result, requests }) => {
       await page.goto(fixture.origin + "/create/assistant");
-      const input = page.getByPlaceholder("اكتب لحمد…", { exact: true });
+      const input = page.getByPlaceholder("اسأل حمد…", { exact: true });
       await expect(input).toBeEditable();
       await expect(page.getByRole("progressbar", { name: "جارٍ تشغيل التطبيق" })).toHaveCount(0);
       await expect(page.getByLabel("شعار سوق حمد", { exact: true })).toHaveCount(0);
@@ -293,96 +283,114 @@ async function main() {
         // after moving to the opening exchange for the style screenshot.
         scroll.scrollTop = scroll.scrollHeight;
       });
-      const selectors = { placeholder: "اكتب لحمد…", header: "حمد",
+      const selectors = { placeholder: "اسأل حمد…", header: "حمد",
         marker: latestAssistantMessage, paddingBottom: "14px" };
       const baseline = await page.getByText(selectors.header, { exact: true }).first().boundingBox();
       for (const [index, height] of [915, 500, 915].entries()) result.measurements.push(
         await verifyLayout(page, `hamad-conversation-${index}`, height, baseline.y, selectors),
       );
     });
-    await scenario(browser, "dedicated-hamad-creation", async ({ page, requests }) => {
+    await scenario(browser, "listing-form-opens-directly-and-preview-does-not-write", async ({ page, requests }) => {
       await page.goto(fixture.origin);
-      await page.getByRole("button", { name: "أنشئ إعلانك مع حمد" }).click();
-      await expect(page).toHaveURL(/\/create\/assistant$/);
-      const intake = page.getByPlaceholder("اكتب تفاصيل إعلانك…", { exact: true });
-      await expect(intake).toBeEditable();
-      await expect(page.getByText("اكتب تفاصيل إعلانك أو أرفق صوره، وأنا أساعدك في تجهيز المسودة.")).toBeVisible();
-      assert.equal(requests.length, 0, "Opening the chat must not submit a request");
-      await intake.fill(firstListingDescription);
-      await page.getByRole("button", { name: "إرسال الرسالة" }).click();
-      await expect(page.getByText("وصلت تفاصيل الإعلان.", { exact: true })).toBeVisible();
-      assert.equal(requests[0].creationMethod, "chat");
-      assert.equal(requests[0].messages.at(-1).parts[0].text, firstListingDescription);
-      await expect(page.getByRole("button", { name: "الإنشاء اليدوي", exact: true })).toHaveCount(0);
-      await page.getByLabel("رجوع", { exact: true }).filter({ visible: true }).click();
-      await expect(page).toHaveURL(fixture.origin + "/");
-      await page.goto(fixture.origin + "/create");
-      await page.getByText("أنشئ مع حمد", { exact: true }).click();
-      await expect(intake).toBeEditable();
-      assert.equal(requests.length, 1, "Reopening must never create a second request");
-    });
-    await scenario(browser, "choosing-hamad-hides-the-obsolete-method-question", async ({ page, requests }) => {
-      await page.goto(fixture.origin + "/create/assistant");
-      await page.getByPlaceholder("اكتب لحمد…", { exact: true }).fill(firstListingDescription);
-      await page.getByRole("button", { name: "إرسال الرسالة" }).click();
-      await expect(page.getByRole("button", { name: "الإنشاء اليدوي", exact: true })).toBeVisible();
-      await page.getByRole("button", { name: "الإنشاء مع حمد", exact: true }).click();
-      await expect(page.getByText(latestAssistantMessage, { exact: false })).toBeVisible();
-      await expect(page.getByRole("button", { name: "الإنشاء مع حمد", exact: true })).toHaveCount(0);
-      await expect(page.getByRole("button", { name: "الإنشاء اليدوي", exact: true })).toHaveCount(0);
-      await expect(page.getByText("كيف تفضّل إنشاء إعلانك؟", { exact: true })).toHaveCount(0);
-      assert.equal(requests.length, 2);
-      assert.equal(requests[1].creationMethod, "chat");
-      assert.ok(!requests[1].messages.some(message => message.metadata?.creationChoice === true));
-    });
-    await scenario(browser, "general-hamad-and-manual-creation", async ({ page, requests }) => {
-      await page.goto(fixture.origin + "/create/assistant");
-      const generalInput = page.getByPlaceholder("اكتب لحمد…", { exact: true });
-      await generalInput.fill(firstListingDescription);
-      await page.getByRole("button", { name: "إرسال الرسالة" }).click();
-      await expect(page.getByRole("button", { name: "الإنشاء مع حمد", exact: true })).toBeVisible();
-      const manual = page.getByRole("button", { name: "الإنشاء اليدوي", exact: true });
-      await expect(manual).toBeVisible();
-      assert.equal(requests[0].creationMethod, undefined);
-      await manual.click();
+      await expect(page.getByRole("button", { name: "أنشئ إعلانك مع حمد" })).toHaveCount(0);
+      await page.getByRole("button", { name: "إنشاء إعلان", exact: true }).click();
       await expect(page).toHaveURL(/\/create\/manual$/);
-      assert.equal(requests.length, 1);
+      await expect(page.getByRole("button", { name: "حفظ مسودة", exact: true })).toBeVisible();
       await page.getByRole("button", { name: "معاينة الإعلان", exact: true }).click();
       await expect(page.getByRole("img", { name: "إعلان بدون صور — سوق حمد" })).toBeVisible();
       await page.getByRole("button", { name: "إغلاق", exact: true }).click();
       await expect(page.getByRole("heading", { name: "معاينة إعلانك" })).toHaveCount(0);
+      const fixturePhoto = await page.evaluate(() => {
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 32;
+        canvas.getContext("2d").fillRect(0, 0, 32, 32);
+        return canvas.toDataURL("image/png").split(",")[1];
+      });
+      const picking = page.waitForEvent("filechooser");
+      await page.getByRole("button", { name: "إضافة صور", exact: true }).click();
+      await (await picking).setFiles({ name: "fixture.png", mimeType: "image/png", buffer: Buffer.from(fixturePhoto, "base64") });
+      await expect(page.getByLabel("صورة الإعلان 1", { exact: true })).toBeVisible();
+      assert.equal(requests.length, 0);
+      assert.ok(!fixture.report.requests.some(record => record.scenario.includes("listing-form-opens-directly")
+        && record.method === "POST" && record.path === "/api/marketplace/listings"));
     });
-    await scenario(browser, "hamad-select-and-switch-draft-cards", async ({ page, requests }) => {
-      await page.goto(fixture.origin + "/create/assistant");
-      const input = page.getByPlaceholder("اكتب لحمد…");
-      const submit = page.getByRole("button", { name: "إرسال الرسالة", exact: true });
-      const active = page.getByTestId("hamad-active-draft");
-      await input.fill(draftListRequest);
-      await submit.click();
-      await expect(page.getByTestId("hamad-draft-picker")).toBeVisible();
-      await input.fill(draftEditRequest);
-      await page.getByRole("button", { name: "اختيار المسودة مسودة الجوال" }).click();
-      await expect(page.getByTestId("hamad-draft-preview")).toContainText("وصف المسودة الظاهر في المعاينة");
-      await expect(active).toContainText("مسودة الجوال");
-      await expect(input).toHaveValue(draftEditRequest);
-      assert.equal(requests[0].hamadDraftCards, true);
-      assert.deepEqual(requests[1].hamadDraftAction, { type: "select", page: draftPageKey, choice: 2 });
-      assert.equal(requests[1].messages.at(-2).metadata.hamadDraftMemory, draftMemory);
-      assert.equal(requests[1].messages.at(-2).metadata.hamadDraftUi, undefined);
-      await submit.click();
-      await expect(page.getByText("حُفظ السعر في المسودة.", { exact: true })).toBeVisible();
-      await expect(page.getByTestId("hamad-draft-preview").last()).toContainText(/٥٠٠|500/);
-      assert.equal(requests[2].hamadDraftAction, undefined);
-      assert.equal(requests[2].messages.at(-2).metadata.hamadDraftMemory, draftMemory);
-      await active.getByRole("button", { name: "تغيير", exact: true }).click();
-      await page.getByRole("button", { name: "اختيار المسودة مسودة المكتب" }).click();
-      await expect(active).toContainText("مسودة المكتب");
-      assert.deepEqual(requests[3].hamadDraftAction, { type: "list" });
-      assert.equal(requests[4].hamadDraftAction.choice, 1);
+    await scenario(browser, "manual-draft-saves-only-from-the-button", async ({ page, context }) => {
+      const savedDraft = { ...fixture.listing, id: "test-saved-manual-draft", sellerId: fixture.user.id,
+        status: "draft", category: "furniture", title: "طاولة خشبية", description: null, images: [] };
+      const categoryRequests = [];
+      await context.route("**/api/marketplace/listing-category", route => {
+        if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: headers() });
+        assert.equal(route.request().method(), "POST");
+        categoryRequests.push(route.request().postDataJSON());
+        return route.fulfill({ headers: headers(), json: { status: "suggested", category: savedDraft.category } });
+      });
+      const writes = [];
+      await context.route("**/api/marketplace/listings", route => {
+        if (route.request().method() !== "POST") return route.fallback();
+        writes.push(route.request().postDataJSON());
+        return route.fulfill({ status: 201, headers: headers(), json: { listing: savedDraft } });
+      });
+      await context.route("**/api/marketplace/me/listings/" + savedDraft.id, route =>
+        route.fulfill({ headers: headers(), json: { listing: savedDraft } }));
+      await page.goto(fixture.origin + "/create/manual");
+      await page.getByPlaceholder("ما الذي تعرضه للبيع؟").fill(savedDraft.title);
+      await expect(page.getByRole("button", { name: "التصنيف", exact: true })).toContainText("الأثاث");
+      await expect(page.getByText(/اقتراح التصنيف|^مقترح$/)).toHaveCount(0);
+      assert.deepEqual(categoryRequests, [{ title: savedDraft.title }]);
+      assert.equal(writes.length, 0);
+      await page.getByRole("button", { name: "حفظ مسودة", exact: true }).click();
+      await expect(page.getByText("تم حفظ المسودة", { exact: true })).toBeVisible();
+      assert.equal(writes.length, 1);
+      assert.equal(writes[0].action, "save_draft");
+      assert.equal(writes[0].title, savedDraft.title);
+      assert.equal(writes[0].category, savedDraft.category);
+    });
+    await scenario(browser, "contact-confirmation-and-silent-message-send", async ({ page, context, conversationWrites }) => {
+      await context.route("**/api/auth/session", route => {
+        if (route.request().method() !== "GET") return route.fallback();
+        return route.fulfill({ headers: headers(), json: {
+          authenticated: true, commissionAgreementAccepted: true, user: { ...fixture.user, phoneNumber: "+966500000000" },
+        } });
+      });
+      await page.goto(fixture.origin + "/conversations/" + fixture.conversationId);
+      const input = page.getByPlaceholder("اكتب رسالتك…", { exact: true });
+      await input.fill("رسالة اختبار إرسال");
+      await expect(input).toBeFocused();
       await page.setViewportSize({ width: 412, height: 500 });
-      await expect(active).toBeInViewport();
-      await expect(input).toBeInViewport();
-      await page.screenshot({ path: path.join(output, "hamad-selected-draft.png") });
+      await page.getByRole("button", { name: "مشاركة رقم التواصل", exact: true }).click();
+      const confirmation = page.getByRole("dialog", { name: "مشاركة رقمك؟" });
+      await expect(confirmation.getByRole("button", { name: "مشاركة الرقم", exact: true })).toBeInViewport();
+      await expect(input).not.toBeFocused();
+      assert.equal(conversationWrites.length, 0);
+      await confirmation.getByRole("button", { name: "إلغاء", exact: true }).click();
+      await page.getByRole("button", { name: "إرسال الرسالة", exact: true }).click();
+      await expect(page.getByText("رسالة اختبار إرسال", { exact: true })).toBeVisible();
+      await expect(page.getByText("تم إرسال الرسالة", { exact: true })).toHaveCount(0);
+      assert.deepEqual(conversationWrites, [{ body: "رسالة اختبار إرسال" }]);
+      await page.getByRole("button", { name: "مشاركة رقم التواصل", exact: true }).click();
+      await confirmation.getByRole("button", { name: "مشاركة الرقم", exact: true }).click();
+      await expect.poll(() => conversationWrites.length).toBe(2);
+      assert.deepEqual(conversationWrites[1], { action: "share_contact" });
+    });
+    await scenario(browser, "listing-number-copies-its-exact-id", async ({ page, context }) => {
+      await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: fixture.origin });
+      await page.goto(fixture.origin + "/listings/" + fixture.listingId);
+      await expect(page.getByText("رقم الإعلان: " + fixture.listingId, { exact: true })).toBeVisible();
+      await page.getByRole("button", { name: "نسخ رقم الإعلان", exact: true }).click();
+      await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(fixture.listingId);
+      await expect(page.getByText("تم نسخ رقم الإعلان", { exact: true })).toHaveCount(0);
+    });
+    await scenario(browser, "hamad-guides-to-the-listing-form", async ({ page, requests }) => {
+      await page.goto(fixture.origin + "/create/assistant");
+      await expect(page.getByLabel("إرفاق صور", { exact: true })).toHaveCount(0);
+      await page.getByPlaceholder("اسأل حمد…", { exact: true }).fill(listingQuestion);
+      await page.getByRole("button", { name: "إرسال الرسالة", exact: true }).click();
+      await expect(page.getByTestId("hamad-assistant-message").getByText("نموذج الإعلان", { exact: true })).toBeVisible();
+      await page.getByText("نموذج الإعلان", { exact: true }).click();
+      await expect(page).toHaveURL(/\/create\/manual$/);
+      assert.equal(requests.length, 1);
+      assert.deepEqual(Object.keys(requests[0]).sort(), ["chatConversationId", "chatOwnerId", "messages"]);
+      assert.deepEqual(requests[0].messages.at(-1).parts, [{ type: "text", text: listingQuestion }]);
     });
     assert.deepEqual(fixture.report.browserErrors, []);
     assert.deepEqual(fixture.report.unexpectedApi, []);

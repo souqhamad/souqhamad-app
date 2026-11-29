@@ -8,7 +8,6 @@ export type UploadAsset = {
   mimeType: string;
   width: number;
   height: number;
-  dataUrl?: string;
 };
 
 /** Decode on device and export JPEG, including camera HEIC assets. The server
@@ -16,7 +15,6 @@ export type UploadAsset = {
 export async function pickListingImages(
   source: "camera" | "library",
   limit = 8,
-  includeBase64 = false,
   onAsset?: (asset: UploadAsset) => void,
 ): Promise<UploadAsset[]> {
   if (limit < 1)
@@ -65,13 +63,7 @@ export async function pickListingImages(
         const saved = await image.saveAsync({
           format: SaveFormat.JPEG,
           compress: 0.88,
-          base64: includeBase64,
         });
-        if (
-          saved.base64 &&
-          Math.ceil((saved.base64.length * 3) / 4) > 12 * 1024 * 1024
-        )
-          throw new Error("حجم الصورة يتجاوز 12 ميجابايت.");
         const prepared: UploadAsset = {
           uri: saved.uri,
           name: `souq-hamad-${Date.now()}-${index}.jpg`,
@@ -79,9 +71,6 @@ export async function pickListingImages(
           mimeType: "image/jpeg",
           width: saved.width,
           height: saved.height,
-          ...(saved.base64
-            ? { dataUrl: `data:image/jpeg;base64,${saved.base64}` }
-            : {}),
         };
         output.push(prepared);
         onAsset?.(prepared);

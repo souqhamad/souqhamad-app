@@ -152,8 +152,9 @@ export class ListingPublicationCoordinator {
     const body = JSON.parse(JSON.stringify(input.body)) as Record<string, unknown>;
     const listing = {
       ...baseListing, ...body, id: baseListing?.id ?? input.id, sellerId: input.ownerId,
+      ...("price" in body ? { priceMode: body.priceMode } : {}),
       images: baseListing ? [...baseListing.images] : [], category: String(body.category ?? ""),
-      status: baseListing?.status ?? "draft", createdAt: baseListing?.createdAt ?? new Date().toISOString(),
+      status: baseListing?.status ?? "submitting", createdAt: baseListing?.createdAt ?? new Date().toISOString(),
       attributes: body.attributes && typeof body.attributes === "object" && !Array.isArray(body.attributes)
         ? body.attributes as Record<string, unknown> : {},
     } as Listing;
@@ -264,11 +265,9 @@ export class ListingPublicationCoordinator {
         if (job.serverId) {
           await request("PATCH", `/api/marketplace/listings/${encodeURIComponent(job.serverId)}`, job.body, job.saveKey);
         } else {
-          const created = await request("POST", "/api/marketplace/listings", job.body, job.createKey);
-          // A replay can return a photo draft created before the form was filled.
-          if (!created.category && job.body.category) {
-            await request("PATCH", `/api/marketplace/listings/${encodeURIComponent(created.id)}`, job.body, job.saveKey);
-          }
+          await request("POST", "/api/marketplace/listings", {
+            ...job.body, action: "publish", imageCount: job.photos.length,
+          }, job.createKey);
         }
         job.saved = true;
         await checkpoint();

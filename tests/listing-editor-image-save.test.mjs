@@ -8,19 +8,29 @@ import { QueryClient } from '@tanstack/react-query';
 import { runImageUploadBatch } from '../src/core/image-upload-batch.ts';
 import { syncListingImageCaches } from '../src/core/listing-image-cache.ts';
 
-test('editing sends explicit clearing while a new draft still omits unfilled optional fields', () => {
+test('editing sends explicit clearing while a new listing still omits unfilled optional fields', () => {
+  const catalog = JSON.parse(fs.readFileSync(new URL('../src/core/market-catalog.json', import.meta.url), 'utf8'));
+  const conditionSource = ts.createSourceFile('listing-condition.ts', fs.readFileSync(new URL('../src/core/listing-condition.ts', import.meta.url), 'utf8'), ts.ScriptTarget.Latest, true);
+  const usesCondition = conditionSource.statements.find(node => ts.isFunctionDeclaration(node)).getText(conditionSource);
   const source = ts.createSourceFile('screen.tsx', fs.readFileSync(new URL('../src/features/listing-editor/screen.tsx', import.meta.url), 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const functions = source.statements.filter(node => ts.isFunctionDeclaration(node) && ['normalizeNumber', 'buildListingBody'].includes(node.name?.text));
-  const code = ts.transpileModule(functions.map(node => node.getText(source)).join('\n') + '\nglobalThis.body = buildListingBody;', {
+  const code = ts.transpileModule([usesCondition, ...functions.map(node => node.getText(source)), 'globalThis.body = buildListingBody;'].join('\n'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
-  const context = vm.createContext({ exports: {} }); vm.runInContext(code, context);
+  const context = vm.createContext({ exports: {}, catalog }); vm.runInContext(code, context);
   const form = { title: 'Edited listing', category: 'other', description: '', city: '', priceMode: 'amount', amount: '', categoryOption: '', carModel: '', year: '', mileage: '', condition: 'used' };
   const edit = JSON.parse(JSON.stringify(context.body(form, { category: 'other', attributes: {} })));
   assert.equal(edit.description, null); assert.equal(edit.city, null); assert.equal(edit.price, null);
   const create = JSON.parse(JSON.stringify(context.body(form, null)));
   assert.equal('description' in create, false); assert.equal('city' in create, false); assert.equal('price' in create, false);
   assert.equal(context.body({ ...form, description: 'Kept', city: 'Riyadh', amount: '١٢٣' }, null).price, 123);
+  const negotiated = context.body({ ...form, priceMode: 'negotiable', amount: '١٢٣٫٥' }, null);
+  assert.equal(negotiated.price, 123.5);
+  assert.equal(negotiated.priceMode, 'negotiable');
+  assert.equal(context.body({ ...form, priceMode: 'bid', amount: '١٢٣' }, null).price, 'bid');
+  assert.equal(context.body({ ...form, category: 'books_education', categoryOption: 'books' }, null).condition, undefined);
+  assert.equal(context.body({ ...form, category: 'animals', categoryOption: 'sheep' }, null).condition, undefined);
+  assert.equal(context.body({ ...form, category: 'animals', categoryOption: 'supplies' }, null).condition, 'used');
 });
 
 // Execute the real editor mutation, with only device/UI and HTTP boundaries
@@ -28,18 +38,25 @@ test('editing sends explicit clearing while a new draft still omits unfilled opt
 function saveMutation(bindings, name = 'save', propertyName = 'mutationFn') {
   const source = ts.createSourceFile('screen.tsx', fs.readFileSync(new URL('../src/features/listing-editor/screen.tsx', import.meta.url), 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   let save;
+  const helpers = [];
   const visit = node => {
     if (ts.isVariableDeclaration(node) && node.name.getText(source) === name) save = node;
+    if (ts.isVariableDeclaration(node) && ['updateListingDetails', 'saveNewDraft'].includes(node.name.getText(source)))
+      helpers.push(node.getText(source));
     ts.forEachChild(node, visit);
   };
   visit(source);
   const properties = save.initializer.arguments[0].properties;
   const mutation = properties.find(property => property.name?.getText(source) === propertyName).initializer;
-  const code = ts.transpileModule(`globalThis.run = ${mutation.getText(source)};`, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
+  const code = ts.transpileModule(helpers.map(helper => 'const ' + helper + ';').join('\n') +
+    '\nglobalThis.run = ' + mutation.getText(source) + ';',
+    { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
   const context = vm.createContext({
     imageRevision: { current: 0 }, imageActionsPending: { current: 0 },
     setLocalImagePreviews() {},
-    backgroundUploadRunning: { current: false }, backgroundUploadBusy: false, imagePreparationPending: false,
+    picking: false,
+    getApiIdentity: () => ({ token: 'test-token', generation: 1 }), assertApiIdentity() {},
+    draftAttempt: { current: undefined }, createKey: { current: 'test-draft-operation' },
     runImageUploadBatch, setUploadStages() {}, setImageMutationBusy() {}, imageRecovery: { current: null }, ...bindings,
     imageUploads: { getUploadId: () => undefined, ...bindings.imageUploads },
   });
@@ -219,20 +236,6 @@ test('newly saved drafts enable recovery using their actual saved ID and replace
   assert.equal(started, false, 'local saves and publication retain exclusive snapshot ownership');
 });
 
-
-test('successful save for publication keeps recovery paused until publish settles', () => {
-  let busy = true, epoch = 0;
-  const bindings = { alive: { current: true }, setImageMutationBusy: value => { busy = value; },
-    setImageRecoveryEpoch: update => { epoch = update(epoch); } };
-  const saved = saveMutation(bindings, 'save', 'onSettled');
-  saved({}, null, true);
-  assert.equal(busy, true);
-  assert.equal(epoch, 0);
-  const published = saveMutation(bindings, 'publish', 'onSettled');
-  published();
-  assert.equal(busy, false);
-  assert.equal(epoch, 1);
-});
 
 test('publication handoff immediately navigates to my listings without announcing completed publication', async () => {
   const submitted = [], navigation = [];

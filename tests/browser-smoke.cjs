@@ -243,7 +243,7 @@ async function main() {
         await expect(page.getByText('تعذّر تحديث بيانات السوق.', { exact: true })).toHaveCount(0);
       } finally { await context.close(); }
     });
-    await runCase('guest tabs offer real login routes and creation choices stay native UI', async () => {
+    await runCase('guest tabs offer real login routes and creation opens the manual editor', async () => {
       const { context, page } = await fixtureContext(browser, false, 'guest-tabs');
       try {
         for (const pathname of ['/listings', '/messages', '/favorites', '/account']) {
@@ -258,8 +258,11 @@ async function main() {
         await expect(page.getByText('حدّد مربع الموافقة على الشروط ورسوم المنصة قبل تسجيل الدخول.', { exact: true })).toBeVisible();
         await page.getByRole('checkbox').click();
         await expect(googleButton).toBeEnabled();
-        await page.goto(origin + '/create'); await expect(page.getByText('أدخل التفاصيل بنفسك', { exact: true })).toBeVisible(); await expect(page.getByText('أنشئ مع حمد', { exact: true })).toBeVisible(); await screenshot(page, 'creation-guest');
-        await page.getByText('أدخل التفاصيل بنفسك', { exact: true }).click(); await expect(page.getByText('سجّل الدخول لإنشاء إعلانك', { exact: true })).toBeVisible();
+        await page.goto(origin + '/create');
+        await expect(page).toHaveURL(origin + '/create/manual');
+        await expect(page.getByText('سجّل الدخول لإنشاء إعلانك', { exact: true })).toBeVisible();
+        await expect(page.getByRole('button', { name: 'تسجيل الدخول', exact: true })).toBeVisible();
+        await screenshot(page, 'creation-guest');
       } finally { await context.close(); }
     });
     await runCase('policy UI displays original local policy text from intercepted bootstrap', async () => {
@@ -289,7 +292,10 @@ async function main() {
         await page.getByLabel('رجوع', { exact: true }).filter({ visible: true }).click();
         await page.getByText('المفضلة', { exact: true }).last().click();
         await expect(page).toHaveURL(/\/favorites$/);
-        await expect(page.getByRole('button', { name: title, exact: true })).toBeVisible(); assert.ok(state.favoriteReads > before, 'Favorite list must re-read after the mutation'); assert.equal(state.pendingImages, 0);
+        const favoriteRow = page.getByRole('button', { name: 'إزالة من المفضلة', exact: true }).locator('..');
+        await expect(favoriteRow.getByRole('button', { name: title, exact: true })).toBeVisible();
+        assert.ok(state.favoriteReads > before, 'Favorite list must re-read after the mutation');
+        assert.equal(state.pendingImages, 0);
       } finally { await context.close(); }
     });
     await runCase('conversation GET stops while route is blurred and while AppState is background', async () => {

@@ -6,7 +6,7 @@ import { useBootstrap } from './bootstrap';
 
 export const aiConsentHeader = 'x-souq-hamad-ai-consent';
 export const aiConsentVersion = 'ai-sharing-2026-11-02-v2';
-const description = 'تُرسل رسائلك والصور التي تختارها في محادثة حمد إلى خدمة خارجية للذكاء الاصطناعي لمعالجة طلبك. يمكنك رفض المشاركة، أو سحب الموافقة من حسابي، والاستمرار في تصفح السوق وإنشاء إعلان يدويًا.';
+const description = 'تُرسل الرسائل النصية التي تختار إرسالها في محادثة حمد إلى خدمة خارجية للذكاء الاصطناعي لمعالجة طلبك. يمكنك رفض المشاركة، أو سحب الموافقة من حسابي، والاستمرار في تصفح السوق ونشر إعلان من نموذج الإعلان.';
 
 export function resolveAiConsentDisclosure(consent?: { version: string; description: string }) {
   return {

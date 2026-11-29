@@ -1,13 +1,13 @@
 import { useActionMutation as useMutation } from "../../ui/action-mutation";
 import { useFeedback } from "../../ui/feedback";
-import React, { useEffect, useRef, useState } from "react";
+import { SilentRefreshControl } from "../../ui/silent-refresh-control";
+import React, { useEffect, useRef } from "react";
 import {
   AppState,
   FlatList,
   Linking,
   Platform,
   Pressable,
-  RefreshControl,
   StyleSheet,
   Switch,
   View,
@@ -18,7 +18,6 @@ import { useVisibleQuery } from "../../core/visible-query";
 import Constants from "expo-constants";
 import * as Device from "expo-device";
 import { api } from "../../core/api";
-import { userMessage } from "../../core/errors";
 import { useAuth } from "../../core/auth";
 import { createThemedStyles } from "../../ui/theme-context";
 import { disableNativePush, enableNativePush, getNativePushState } from "../../core/push";
@@ -117,12 +116,9 @@ export function NotificationsScreen() {
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.listContent}
           refreshControl={
-            <RefreshControl
+            <SilentRefreshControl
               refreshing={query.isRefetching}
               onRefresh={() => void query.refetch()}
-              tintColor={palette.primary}
-              colors={[palette.primary]}
-              progressBackgroundColor={palette.surface}
             />
           }
           ListHeaderComponent={
@@ -229,7 +225,6 @@ function DevicePushSetting({ ownerId }: { ownerId: string }) {
   const palette = useAccountPalette();
   const styles = useAccountStyles();
   const local = useLocalStyles();
-  const [notice, setNotice] = useState("");
   const alive = useRef(true);
   const state = useQuery({
     queryKey: ["device-push-state", ownerId],
@@ -249,13 +244,12 @@ function DevicePushSetting({ ownerId }: { ownerId: string }) {
     mutationFn: (enabled: boolean) => enabled ? enableNativePush() : disableNativePush(),
     onSuccess: (_result, enabled) => {
       if (!alive.current) return;
-      setNotice("");
       feedback.success(enabled ? "تم تفعيل إشعارات الجهاز" : "تم إيقاف إشعارات الجهاز");
       void refetch();
     },
     onError: error => {
       if (!alive.current) return;
-      setNotice(userMessage(error, "تعذّر تحديث الإشعارات."));
+      feedback.error(error, "تعذّر تحديث الإشعارات.");
       void refetch();
     },
   });
@@ -263,7 +257,7 @@ function DevicePushSetting({ ownerId }: { ownerId: string }) {
   const unavailable = state.data?.status === "unavailable";
   const openSettings = () => {
     void Linking.openSettings().catch(() => {
-      if (alive.current) setNotice("افتح إعدادات الجهاز ثم إشعارات سوق حمد.");
+      if (alive.current) feedback.info("افتح إعدادات الجهاز ثم إشعارات سوق حمد.");
     });
   };
   return <View style={{ gap: 4 }}>
@@ -281,7 +275,6 @@ function DevicePushSetting({ ownerId }: { ownerId: string }) {
         value={state.data?.status === "enabled"}
         disabled={state.isPending || change.isPending || unavailable}
         onValueChange={enabled => {
-          setNotice("");
           if (enabled && denied) openSettings();
           else change.mutate(enabled);
         }}
@@ -290,7 +283,7 @@ function DevicePushSetting({ ownerId }: { ownerId: string }) {
         ios_backgroundColor={palette.border}
       />
     </View>
-    {notice ? <InlineNotice message={notice} /> : denied ? <AppText variant="caption">فعّل الإشعارات من إعدادات الجهاز.</AppText> : unavailable ? <AppText variant="caption">الإشعارات غير متاحة في هذه النسخة.</AppText> : state.isError ? <InlineNotice message="تعذّر قراءة إعدادات الإشعارات." onRetry={() => void refetch()} /> : null}
+    {denied ? <AppText variant="caption">فعّل الإشعارات من إعدادات الجهاز.</AppText> : unavailable ? <AppText variant="caption">الإشعارات غير متاحة في هذه النسخة.</AppText> : state.isError ? <InlineNotice message="تعذّر قراءة إعدادات الإشعارات." onRetry={() => void refetch()} /> : null}
   </View>;
 }
 
