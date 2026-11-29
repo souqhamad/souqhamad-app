@@ -112,6 +112,7 @@ async function fixtureContext(browser, authenticated, label) {
       ? route.fulfill({ status: 404, contentType: 'text/html', headers, body: '<!doctype html><title>Not found</title>' })
       : json(bootstrap);
     if (url.pathname === '/api/auth/google/native-config') return json({ clientId: 'preview-public-client-id' });
+    if (label === 'detail-actions' && url.pathname === '/api/realtime/stream') return route.fulfill({ status: 200, contentType: 'text/event-stream', headers, body: ': heartbeat\n\n' });
     if (url.pathname === '/api/realtime/stream') return route.fulfill({ status: 200, contentType: 'text/event-stream', headers, body: `event: smartstore\nid: ${++state.sseId}\ndata: ${JSON.stringify({ id: state.sseId, type: 'ad_updated', occurredAt: new Date().toISOString(), payload: { listingId } })}\n\n` });
     if (url.pathname === '/api/marketplace/listings' && request.method() === 'GET') {
       const sort = url.searchParams.get('sort');
@@ -276,14 +277,23 @@ async function main() {
         // Stay in the same root/provider instance so this exercises cached list
         // invalidation rather than getting a fresh cache from a page reload.
         await page.getByText('الرئيسية', { exact: true }).last().click();
-        await page.getByRole('button', { name: title, exact: true }).click();
+        await Promise.all([
+          page.waitForResponse(response =>
+            new URL(response.url()).pathname === `/api/marketplace/listings/${listingId}/similar-follow` &&
+            response.request().method() === 'GET' && response.ok()
+          ),
+          page.getByRole('button', { name: title, exact: true }).click(),
+        ]);
         await expect(page).toHaveURL(new RegExp(`/listings/${listingId}$`));
         await expect(page.getByText(title, { exact: true }).filter({ visible: true })).toBeVisible();
         await expect(page.getByText('صور الإعلان غير متاحة', { exact: true }).filter({ visible: true })).toBeVisible();
         await expect(page.getByLabel(noPhotoLabel)).toHaveCount(0);
         assert.equal(state.pendingImages, 0, 'Pending image must not load in detail/gallery');
         await screenshot(page, 'detail');
-        await page.getByRole('button', { name: 'تابع الإعلانات المشابهة', exact: true }).click(); await expect.poll(() => state.similarFollowing).toBe(true);
+        const followButton = page.getByRole('button', { name: 'تابع الإعلانات المشابهة', exact: true });
+        await expect(followButton).toBeEnabled();
+        await followButton.click();
+        await expect.poll(() => state.similarFollowing).toBe(true);
         await expect(page.getByText('سيصلك تنبيه عند نشر إعلان مشابه بدرجة قوية.', { exact: true })).toBeVisible();
         assert.equal(report.requests.filter(request => request.scenario === 'detail-actions' && request.path === `/api/marketplace/listings/${listingId}/similar-follow` && request.method === 'POST').length, 1);
         await page.getByLabel('حفظ في المفضلة', { exact: true }).click(); await expect.poll(() => state.favorite).toBe(true);
