@@ -695,7 +695,7 @@ async function main() {
     await scenario(browser, "reduced-motion-settle-and-focus", async ({ page, record }) => {
       await page.emulateMedia({ reducedMotion: "reduce" });
       const initial = await home(page);
-      const button = await page.getByRole("button", { name: "أنشئ إعلانك مع حمد", exact: true }).boundingBox();
+      const button = await page.getByRole("button", { name: "إنشاء إعلان", exact: true }).boundingBox();
       await pan(page, { x: button.x + button.width / 2, y: button.y + button.height / 2 }, { y: -90 });
       const closed = await geometry(page);
       assert.ok(closed.tools.height <= 2, "Partial upward drag must settle closed with reduced motion");
@@ -717,7 +717,7 @@ async function main() {
       await search.fill("");
       await search.evaluate(element => element.blur());
       await settle(page);
-      const create = page.getByRole("button", { name: "أنشئ إعلانك مع حمد", exact: true });
+      const create = page.getByRole("button", { name: "إنشاء إعلان", exact: true });
       const createBox = await create.boundingBox();
       const buttonDrag = [];
       record.samples.push({ action: "button-drag", geometry: buttonDrag });
@@ -836,7 +836,7 @@ async function main() {
 
     await scenario(browser, "stress-small-reversals-and-interrupted-settle", async ({ page, record }) => {
       const initial = await home(page);
-      const button = await page.getByRole("button", { name: "أنشئ إعلانك مع حمد", exact: true }).boundingBox();
+      const button = await page.getByRole("button", { name: "إنشاء إعلان", exact: true }).boundingBox();
       await beginMotion(page);
       await pan(page, { x: button.x + button.width / 2, y: button.y + button.height / 2 }, { y: -85 }, { settleAfter: false });
       // Re-grab the categories while the first release is still settling.
@@ -888,7 +888,7 @@ async function main() {
 
     await scenario(browser, "stress-toolbar-height-change-during-settle", async ({ page, state, record }) => {
       const initial = await home(page);
-      const button = await page.getByRole("button", { name: "أنشئ إعلانك مع حمد", exact: true }).boundingBox();
+      const button = await page.getByRole("button", { name: "إنشاء إعلان", exact: true }).boundingBox();
       await pan(page, { x: button.x + button.width / 2, y: button.y + button.height / 2 }, { y: -85 }, {
         onRelease: () => state.releaseBootstrap("رسالة السوق تصل أثناء طي الأدوات للاختبار فقط"),
       });
