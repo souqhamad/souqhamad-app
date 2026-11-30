@@ -20,8 +20,8 @@ workflows:
         APP_VARIANT: production
         EXPO_PUBLIC_API_URL: https://souqhamad.com
     scripts:
-      - name: Verify Node runtime
-        script: node scripts/verify-node.cjs
+      - name: Select and verify Node runtime
+        script: sh scripts/setup-codemagic-node.sh
       - name: Verify store build number
         script: node scripts/native-build-number.cjs --codemagic
       - name: Verify Android notification configuration
@@ -98,8 +98,8 @@ workflows:
         EXPO_PUBLIC_API_URL: https://souqhamad.com
         BUNDLE_ID: com.souqhamad.app
     scripts:
-      - name: Verify Node runtime
-        script: node scripts/verify-node.cjs
+      - name: Select and verify Node runtime
+        script: sh scripts/setup-codemagic-node.sh
       - name: Verify store build number
         script: node scripts/native-build-number.cjs --codemagic
       - name: Verify iOS signing inputs and App Store toolchain
