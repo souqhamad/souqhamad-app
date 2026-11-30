@@ -1,18 +1,31 @@
 import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { StyleSheet } from "react-native";
+import { Platform, StyleSheet } from "react-native";
 import { Image } from "expo-image";
 import { ListingCardRecoveryContext } from "./listing-card-recovery";
+import { NativeGalleryPreview, listingPhotoPriority } from "./gallery-preview-context";
 
 type ListingCardImageProps = {
   sources: readonly string[];
   fallback: ReactNode;
   accessibilityLabel?: string;
+  managed?: boolean;
 };
+const ignoreImageEvent = () => {};
 
 /** A broken thumbnail can fall back to another server-provided derivative. */
 export function ListingCardImage(props: ListingCardImageProps) {
   const sources = [...new Set(props.sources.filter(Boolean))];
+  if (props.managed && Platform.OS !== "web") {
+    return sources[0] ? <ManagedCardThumbnail {...props} url={sources[0]} /> : props.fallback;
+  }
   return <ListingCardImageContent key={JSON.stringify(sources)} {...props} sources={sources} />;
+}
+
+function ManagedCardThumbnail({ url, fallback, accessibilityLabel }: ListingCardImageProps & { url: string }) {
+  const { networkRevision } = useContext(ListingCardRecoveryContext);
+  return <NativeGalleryPreview url={url} attempt={networkRevision} priority={listingPhotoPriority.thumbnail} contentFit="cover"
+    accessibilityLabel={accessibilityLabel} fallback={fallback}
+    onLoaded={ignoreImageEvent} onError={ignoreImageEvent} onStalled={ignoreImageEvent} />;
 }
 
 function ListingCardImageContent({ sources, fallback, accessibilityLabel }: ListingCardImageProps) {

@@ -88,25 +88,29 @@ test("a timed out request retries automatically without accepting its obsolete r
   cache.dispose();
 });
 
-test("three stalled transfers cannot block the selected fourth image or exceed transfer concurrency", async t => {
+test("the selected photo interrupts a thumbnail immediately and passed thumbnails resume", async t => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const calls = [], signals = [];
   let running = 0, maximum = 0;
   const selected = resource();
   const cache = new GalleryPreviewCache((url, signal) => {
     calls.push(url); signals.push(signal); running++; maximum = Math.max(maximum, running);
-    if (url === "eighth") { running--; return Promise.resolve(selected); }
+    if (url === "selected") { running--; return Promise.resolve(selected); }
     return new Promise((_resolve, reject) => signal.addEventListener("abort", () => { running--; reject(new Error("aborted")); }, { once: true }));
   });
-  cache.warm(["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth"]);
+  const first = cache.subscribe("first", () => {}, 10);
+  cache.keepLoading("first", () => {});
+  cache.keepLoading("second", () => {});
   await flush();
-  assert.deepEqual(calls, ["first", "second", "third"]);
-  cache.subscribe("eighth", () => {}, 20);
-  t.mock.timers.tick(15000); await flush();
-  assert.equal(calls[3], "eighth", "The visible request overtakes all waiting warm-ups");
-  assert.equal(cache.snapshot("eighth").resource, selected);
-  assert.ok(signals.slice(0, 3).every(signal => signal.aborted));
-  assert.ok(maximum <= 3, `At most three abortable transfers may run, saw ${maximum}`);
+  assert.deepEqual(calls, ["first", "second"]);
+  first();
+  cache.subscribe("selected", () => {}, 30);
+  await flush();
+  assert.equal(calls[2], "selected", "The selected photo transfers without waiting for a deadline");
+  assert.equal(cache.snapshot("selected").resource, selected);
+  assert.equal(signals[0].aborted, true);
+  assert.equal(calls[3], "first", "The interrupted thumbnail remains eligible to finish");
+  assert.ok(maximum <= 2, `At most two abortable transfers may run, saw ${maximum}`);
   cache.dispose(); await flush();
   assert.equal(running, 0);
 });
@@ -165,7 +169,7 @@ test("LRU retention is bounded while visible resources stay protected", async ()
   await flush();
   for (const url of ["old", "new"]) {
     const stop = cache.subscribe(url, () => {});
-    await flush(); stop();
+    await flush(); stop(); await flush();
   }
   assert.equal(resources.get("old").releases, 1);
   assert.equal(resources.get("new").releases, 0);
@@ -222,19 +226,41 @@ test("a hung transfer also has a bounded automatic retry allowance", async t => 
   cache.dispose();
 });
 
-test("selected preview overtakes queued warm-ups and all preloads stay bounded", async () => {
-  const requests = [], gates = [];
+test("cached photos display under network saturation and two readers reuse the same transfer", async () => {
+  const requests = [], cached = resource(), first = deferred(), satisfied = [];
   const cache = new GalleryPreviewCache(url => {
-    requests.push(url); const gate = deferred(); gates.push(gate); return gate.promise;
-  }, { concurrency: 1, retained: 8, timeoutMs: 15000 });
-  cache.warm(["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ignored"]);
+    requests.push(url); return first.promise;
+  }, { concurrency: 1, retained: 8, timeoutMs: 15000 }, async url => url === "cached" ? cached : null);
+  cache.keepLoading("first", () => satisfied.push("first"));
   await flush();
+  cache.subscribe("cached", () => {}, 30);
+  cache.subscribe("first", () => {}, 30);
+  await flush();
+  assert.equal(cache.snapshot("cached").resource, cached);
   assert.deepEqual(requests, ["first"]);
-  cache.subscribe("eighth", () => {}, 20);
-  gates[0].resolve(resource()); await flush();
-  assert.deepEqual(requests, ["first", "eighth"]);
-  for (let index = 1; index < 8; index++) { gates[index].resolve(resource()); await flush(); }
-  assert.equal(requests.length, 8);
-  assert.ok(!requests.includes("ignored"));
+  first.resolve(resource()); await flush();
+  assert.deepEqual(satisfied, ["first"]);
+  assert.deepEqual(requests, ["first"]);
+  cache.dispose();
+});
+
+test("leaving a detail stops its download and the next selected image starts", async () => {
+  const requests = [];
+  const cache = new GalleryPreviewCache((url, signal) => {
+    const gate = deferred();
+    requests.push({ url, signal, ...gate });
+    return gate.promise;
+  }, { concurrency: 1, retained: 8, timeoutMs: 15000 });
+  const leave = cache.subscribe("old", () => {}, 20);
+  await flush();
+  leave();
+  cache.subscribe("next", () => {}, 20);
+  await flush();
+  assert.equal(requests[0].signal.aborted, true);
+  assert.deepEqual(requests.map(request => request.url), ["old", "next"]);
+  const late = resource();
+  requests[0].resolve(late);
+  await flush();
+  assert.equal(late.releases, 1);
   cache.dispose();
 });

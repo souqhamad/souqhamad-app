@@ -58,25 +58,28 @@ async function readPreview(response: PreviewResponse, signal: AbortSignal) {
  * giving a native loadAsync request ownership of an uncancellable network transfer.
  */
 export function createGalleryPreviewLoader<T extends DecodedPreview>(dependencies: PreviewLoaderDependencies<T>) {
-  return async (url: string, signal: AbortSignal): Promise<T> => {
-    const decode = async (uri: string) => {
-      const resource = await dependencies.decode(uri);
-      if (signal.aborted || !(resource.width > 0 && resource.height > 0)) {
-        resource.release();
-        assertActive(signal);
-        throw new Error("Image dimensions are invalid.");
-      }
-      return resource;
-    };
+  const decode = async (uri: string, signal: AbortSignal) => {
+    const resource = await dependencies.decode(uri);
+    if (signal.aborted || !(resource.width > 0 && resource.height > 0)) {
+      resource.release();
+      assertActive(signal);
+      throw new Error("Image dimensions are invalid.");
+    }
+    return resource;
+  };
+  const readCached = async (url: string, signal: AbortSignal) => {
     assertActive(signal);
-    // Legacy local/data URLs are decoded directly, with no remote transfer.
-    if (!/^https?:\/\//i.test(url)) return decode(url);
+    if (!/^https?:\/\//i.test(url)) return decode(url, signal);
     const cached = await dependencies.cachedPath(url).catch(() => null);
     assertActive(signal);
     if (cached) {
-      try { return await decode(cached.startsWith("/") ? `file://${cached}` : cached); }
+      try { return await decode(cached.startsWith("/") ? `file://${cached}` : cached, signal); }
       catch { assertActive(signal); } // Replace an unreadable cached image from the same CDN URL.
     }
+    return null;
+  };
+  const download = async (url: string, signal: AbortSignal) => {
+    assertActive(signal);
     const response = await dependencies.fetch(url, { signal, credentials: "omit" });
     const bytes = await readPreview(response, signal);
     assertActive(signal);
@@ -86,7 +89,7 @@ export function createGalleryPreviewLoader<T extends DecodedPreview>(dependencie
     try {
       await file.write(bytes);
       assertActive(signal);
-      const resource = await decode(file.uri);
+      const resource = await decode(file.uri, signal);
       // The decoded ImageRef is ready now; a disk-cache write must not hold up
       // the visible photo. Keep its source file alive until copying has finished.
       persistenceOwnsFile = true;
@@ -97,4 +100,7 @@ export function createGalleryPreviewLoader<T extends DecodedPreview>(dependencie
       if (!persistenceOwnsFile) remove();
     }
   };
+  const load = async (url: string, signal: AbortSignal) =>
+    await readCached(url, signal) ?? await download(url, signal);
+  return Object.assign(load, { readCached, download });
 }

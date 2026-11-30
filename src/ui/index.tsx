@@ -21,7 +21,7 @@ import { router } from "expo-router";
 import { assetUrl } from "../core/api";
 import { useBootstrap } from "../core/bootstrap";
 import { formatPrice as formatListingPrice, formatRelativeListingTime } from "../core/presentation";
-import { getListingCardImageSources } from "../core/listing-image-sources";
+import { canShowListingCardPhoto, getCardThumbnail, getListingCardImageSources, getListingCover } from "../core/listing-image-sources";
 import type { Listing } from "../core/types";
 import { fonts, radius } from "./theme";
 import { createThemedStyles, useTheme } from "./theme-context";
@@ -377,6 +377,8 @@ export function ListingCard({
   localPreviewUri,
   imageAbsenceKnown = false,
   cacheDrawing = false,
+  thumbnailOnly = false,
+  imageVisible = true,
 }: {
   listing: Listing;
   onPress?: () => void;
@@ -385,16 +387,16 @@ export function ListingCard({
   localPreviewUri?: string;
   imageAbsenceKnown?: boolean;
   cacheDrawing?: boolean;
+  thumbnailOnly?: boolean;
+  imageVisible?: boolean;
 }) {
   const { colors } = useTheme();
   const s = useStyles();
   const bootstrap = useBootstrap();
-  const visibleImages =
-    listing.status === "published"
-      ? listing.images?.filter((i) => i.status === "approved")
-      : listing.images;
-  const image = visibleImages?.find((i) => i.isPrimary) || visibleImages?.[0];
-  const imageSources = getListingCardImageSources(image, assetUrl);
+  const showPhoto = imageVisible && canShowListingCardPhoto(listing);
+  const image = getListingCover(listing);
+  const thumbnail = thumbnailOnly ? getCardThumbnail(image, assetUrl) : undefined;
+  const imageSources = thumbnailOnly ? (thumbnail ? [thumbnail] : []) : getListingCardImageSources(image, assetUrl);
   if (localPreviewUri && /^(file:|content:|blob:|data:image\/)/i.test(localPreviewUri)) imageSources.unshift(localPreviewUri);
   const noPhoto = imageAbsenceKnown && Array.isArray(listing.images) &&
     listing.images.length === 0 && !localPreviewUri;
@@ -426,13 +428,14 @@ export function ListingCard({
       ]}
     >
       <View style={s.listingImage}>
-        {noPhoto ? <ListingNoPhoto /> : <ListingCardImage
+        {noPhoto ? <ListingNoPhoto /> : showPhoto ? <ListingCardImage
           sources={imageSources}
+          managed={thumbnailOnly}
           fallback={<ListingPhotoPlaceholder
             accessibilityLabel={image || imageSources.length ? "تعذّر تحميل الصورة" : "صورة الإعلان غير متاحة"}
             message={image || imageSources.length ? "تعذّر تحميل الصورة" : "صورة الإعلان غير متاحة"}
           />}
-        />}
+        /> : null}
         {statusLabel ? <View style={[s.listingStatus, listing.status === "published" && s.listingStatusPublished]}><AppText variant="caption" style={[s.listingStatusText, listing.status === "published" && s.listingStatusTextPublished]}>{statusLabel}</AppText></View> : null}
       </View>
       <View style={[s.listingBody, onMenuPress && s.listingBodyWithMenu]}>

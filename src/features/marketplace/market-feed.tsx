@@ -3,9 +3,11 @@ import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, View } from "r
 import Reanimated, { type AnimatedRef } from "react-native-reanimated";
 import { userMessage } from "../../core/errors";
 import type { Listing } from "../../core/types";
+import { useScreenActive } from "../../core/visible-query";
 import { AppText, Button, EmptyState, Icon, InlineNotice, ListingCard, LoadingState, fonts } from "../../ui";
 import { useTheme } from "../../ui/theme-context";
 import type { useMarketToolbar } from "./use-market-toolbar";
+import { useListingThumbnailVisibility } from "./use-listing-thumbnail-visibility";
 
 type Toolbar = ReturnType<typeof useMarketToolbar<Listing>>;
 export type MarketFeedProps = {
@@ -38,7 +40,6 @@ const keyExtractor = (item: Listing) => item.id;
 const MarketListingCard = memo(ListingCard);
 // Reuse a row's drawing while the floating tools and glass are composited.
 // FlatList still owns mounting and releases rows outside its render window.
-const renderListing = ({ item }: { item: Listing }) => <MarketListingCard listing={item} cacheDrawing />;
 function CardSeparator() { return <View style={styles.cardSeparator} />; }
 
 /** Scroll position and layout stay native; toolbar visibility is not a prop. */
@@ -49,6 +50,11 @@ export const MarketFeed = memo(function MarketFeed({
   isPending, isError, error, isRefetchError, isFetchingNextPage, isFetchNextPageError, hasNextPage,
 }: MarketFeedProps) {
   const { colors } = useTheme();
+  const active = useScreenActive();
+  const { visible, onViewableItemsChanged, viewabilityConfig } = useListingThumbnailVisibility(items, active);
+  const renderListing = useCallback(({ item }: { item: Listing }) =>
+    <MarketListingCard listing={item} cacheDrawing thumbnailOnly imageVisible={active && visible.has(item.id)} />,
+  [active, visible]);
   const measureLayout = useCallback((event: { nativeEvent: { layout: { height: number } } }) => {
     onFeedLayout(event.nativeEvent.layout.height);
   }, [onFeedLayout]);
@@ -62,6 +68,8 @@ export const MarketFeed = memo(function MarketFeed({
     onLayout={measureLayout}
     onContentSizeChange={measureContent}
     renderItem={renderListing}
+    onViewableItemsChanged={onViewableItemsChanged}
+    viewabilityConfig={viewabilityConfig}
     removeClippedSubviews={false}
     ItemSeparatorComponent={CardSeparator}
     ListHeaderComponent={<>

@@ -14,48 +14,48 @@ const loadPreview = createGalleryPreviewLoader<ImageRef>({
   decode: uri => Image.loadAsync(uri, { maxWidth: 900, maxHeight: 900 }),
   persist: (uri, cacheKey) => Image.writeToCacheAsync(uri, cacheKey),
 });
-const createCache = () => new GalleryPreviewCache<ImageRef>(loadPreview);
+const createCache = () => new GalleryPreviewCache<ImageRef>(loadPreview.download, undefined, loadPreview.readCached);
 const Context = createContext<GalleryPreviewCache<ImageRef> | null>(null);
+export const listingPhotoPriority = { thumbnail: 10, details: 20, gallery: 30 };
 
-function useOwnedCache() {
-  const [cache] = useState(createCache);
+function useOwnedCache(shared?: GalleryPreviewCache<ImageRef> | null) {
+  const [owned] = useState(() => shared ? null : createCache());
   const mounted = useRef(false);
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
       // Keep refs valid through the native view removal and Strict Mode replay.
-      void Promise.resolve().then(() => { if (!mounted.current) cache.dispose(); });
+      void Promise.resolve().then(() => { if (!mounted.current) owned?.dispose(); });
     };
-  }, [cache]);
-  return cache;
+  }, [owned]);
+  return shared ?? owned!;
 }
 
-/** Share decoded previews between detail and modal; released with this listing. */
+/** Share decoded photos and transfer slots across the marketplace screens. */
 export function GalleryPreviewProvider({ children }: { children: ReactNode }) {
   const cache = useOwnedCache();
   return <Context.Provider value={cache}>{children}</Context.Provider>;
 }
 
-export function useWarmGalleryPreviews(urls: string[]) {
+export function useListingPhotoCache() {
   const cache = useContext(Context);
-  const key = JSON.stringify(urls.slice(0, 8));
-  useEffect(() => { if (Platform.OS !== "web") cache?.warm(JSON.parse(key) as string[]); }, [cache, key]);
+  return Platform.OS === "web" ? null : cache;
 }
 
-export function NativeGalleryPreview({ url, attempt, contentFit, accessibilityLabel, priority = 0, onLoaded, onError, onStalled }: {
+export function NativeGalleryPreview({ url, attempt, contentFit, accessibilityLabel, priority = 0, onLoaded, onError, onStalled, fallback = null }: {
   url: string;
   attempt: number;
   priority?: number;
   contentFit: "contain" | "cover";
-  accessibilityLabel: string;
+  accessibilityLabel?: string;
+  fallback?: ReactNode;
   onLoaded: (size: { width: number; height: number }) => void;
   onError: () => void;
   onStalled: () => void;
 }) {
   const context = useContext(Context);
-  const ownedCache = useOwnedCache();
-  const cache = context || ownedCache;
+  const cache = useOwnedCache(context);
   const subscribe = useCallback((listener: () => void) => cache.subscribe(url, listener, priority), [cache, priority, url]);
   const snapshot = useCallback(() => cache.snapshot(url), [cache, url]);
   const state = useSyncExternalStore(subscribe, snapshot, snapshot);
@@ -89,5 +89,5 @@ export function NativeGalleryPreview({ url, attempt, contentFit, accessibilityLa
       }
     }}
     style={StyleSheet.absoluteFill}
-  /> : null;
+  /> : state.status === "error" || state.status === "stalled" ? fallback : null;
 }

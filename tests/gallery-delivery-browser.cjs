@@ -59,6 +59,7 @@ async function installImages(context, scenario, originalOnly = false) {
     return { id: `test-gallery-${index + 1}`, listingId: fixture.listingId, status: "approved", isPrimary: index === 0, originalUrl: url("original"), displayUrl: originalOnly ? "" : url("display"), thumbnailUrl: originalOnly ? "" : url("thumbnail") };
   });
   const listing = { ...fixture.listing, images };
+  state.listing = listing;
   await context.route(url => url.origin === fixture.fixtureOrigin && url.pathname === `/api/marketplace/listings/${fixture.listingId}`, route => {
     if (route.request().method() === "OPTIONS") return route.fallback();
     const body = new URL(route.request().url()).searchParams.get("view") === "similar" ? { listings: [] } : { listing };
@@ -72,6 +73,8 @@ async function installImages(context, scenario, originalOnly = false) {
     const repeated = state.requests.some(request => request.index === index && request.variant === variant);
     const record = { scenario, index, variant };
     state.requests.push(record); report.images.push(record);
+    if (variant === "thumbnail" && state.thumbnailUnavailable)
+      return route.fulfill({ status: 503, headers, contentType: "text/plain", body: "thumbnail unavailable" });
     if (variant === primaryVariant) {
       const mode = state.originalMode;
       if (mode === "fail") return route.fulfill({ status: 503, headers, contentType: "text/plain", body: "fixture unavailable" });
@@ -173,7 +176,7 @@ async function scenario(browser, name, callback, options = {}) {
   const { context, page } = await fixture.fixtureContext(browser, false, name);
   const state = await installImages(context, name, options.originalOnly);
   try {
-    await callback({ page, state });
+    await callback({ context, page, state });
     report.tests.push({ name, passed: true, durationMs: Date.now() - started });
     console.log(`PASS ${name}`);
   } catch (error) {
@@ -192,6 +195,24 @@ async function main() {
   await new Promise((resolve, reject) => { server.once("error", reject); server.listen(8181, "127.0.0.1", resolve); });
   const browser = await chromium.launch({ headless: true });
   try {
+    await scenario(browser, "home-requires-listing-data-and-does-not-fall-back-to-detail-images", async ({ context, page, state }) => {
+      state.thumbnailUnavailable = true;
+      await context.route(url => url.origin === fixture.fixtureOrigin && url.pathname === "/api/marketplace/listings", route =>
+        route.fulfill({ contentType: "application/json", headers, body: JSON.stringify({
+          listings: [state.listing], pagination: { page: 1, limit: 24, hasMore: false },
+        }) }));
+      await page.goto(fixture.origin);
+      const row = page.getByRole("button", { name: state.listing.title, exact: true });
+      await expect(row).toBeInViewport();
+      await expect.poll(() => state.requests.filter(request => request.variant === "thumbnail").length).toBeGreaterThan(1);
+      assert.ok(state.requests.every(request => request.index === 1 && request.variant === "thumbnail"));
+      await expect(row.getByText(state.listing.title, { exact: true })).toBeVisible();
+      await row.click();
+      await expect(page.getByText(state.listing.description, { exact: true })).toBeVisible();
+      await page.getByRole("button", { name: "فتح صورة الإعلان 1 من 8", exact: true }).scrollIntoViewIfNeeded();
+      await expect.poll(() => state.requests.some(request => request.index === 1 && request.variant === "display")).toBe(true);
+    });
+
     await scenario(browser, "eight-display-images-open-and-swipe-without-requesting-masters", async ({ page, state }) => {
       await enterListing(page);
       await expect.poll(() => state.requests.length).toBeGreaterThan(0);

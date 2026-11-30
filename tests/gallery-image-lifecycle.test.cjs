@@ -58,6 +58,7 @@ function mount(props, platform = "web") {
     useTheme: () => ({ colors: { primary: "green", muted: "gray" } }),
     useStyles: () => ({}), StyleSheet: { absoluteFill: {} },
     Image: "Image", NativeGalleryPreview: "NativePreview", View: "View",
+    listingPhotoPriority: { details: 20, gallery: 30 },
     ActivityIndicator: "Spinner", Icon: "Icon", AppText: "Text", InlineNotice: "Notice",
   });
   const render = () => {

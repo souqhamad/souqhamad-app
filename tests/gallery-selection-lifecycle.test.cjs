@@ -15,7 +15,7 @@ const declarations = (file, names) => {
   return found.map(node => node.getText(parsed)).join("\n");
 };
 const code = ts.transpileModule([
-  declarations("../src/ui/gallery-geometry.ts", ["resolveGallerySelection", "getGalleryNeighbourIndexes"]),
+  declarations("../src/ui/gallery-geometry.ts", ["resolveGallerySelection"]),
   declarations("../src/core/listing-image-sources.ts", ["getListingImageSources"]),
   declarations("../src/features/marketplace/listing-screen.tsx", ["ListingGallery"]),
   "module.exports = { ListingGallery };",
@@ -25,8 +25,8 @@ const code = ts.transpileModule([
 
 function mountGallery(images, initialIndex, rtl = false) {
   const hooks = [], pending = [], offsets = [], selections = [];
-  let cursor = 0, dirty = false, tree, warmed;
-  let props = { images, initialIndex, onIndexChange: index => selections.push(index), onClose: () => {} };
+  let cursor = 0, dirty = false, tree;
+  let props = { images, initialIndex, screenActive: true, onIndexChange: index => selections.push(index), onClose: () => {} };
   const same = (a, b) => a && b && a.length === b.length && a.every((item, i) => item === b[i]);
   const jsx = (type, props, key) => ({ type, props: props || {}, key });
   const module = { exports: {} };
@@ -55,7 +55,7 @@ function mountGallery(images, initialIndex, rtl = false) {
     },
     useNativeGesture: () => "native-gesture",
     useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
-    useStyles: () => ({}), useWarmGalleryPreviews: urls => { warmed = urls; },
+    useStyles: () => ({}),
     assetUrl: url => url || undefined,
     I18nManager: { isRTL: rtl },
     View: "View", FlatList: "Pager", GestureDetector: "GestureDetector", Pressable: "Pressable",
@@ -91,7 +91,7 @@ function mountGallery(images, initialIndex, rtl = false) {
     pager, offsets, selections, nodes, event, layout, showPage,
     align: () => event(() => pager().props.onContentSizeChange()),
     updateImages: next => { props = { ...props, images: next }; render(); },
-    get warmed() { return warmed; },
+    setScreenActive: next => { props = { ...props, screenActive: next }; render(); },
   };
 }
 
@@ -130,13 +130,12 @@ for (const rtl of [false, true]) test(`height-only gallery relayout keeps the vi
   assert.equal(h.pager().props.renderItem({ item: images[1], index: 1 }).props.active, true);
   assert.equal(h.pager().props.renderItem({ item: images[0], index: 0 }).props.active, false);
   assert.ok(h.nodes("Text").some(node => node.props.children === "2 من 8"));
-  assert.equal(h.warmed[0], images[1].displayUrl);
 
   h.layout(400, 590);
   h.showPage(2);
   assert.equal(h.selections.at(-1), 2);
   assert.ok(h.nodes("Text").some(node => node.props.children === "3 من 8"));
-  assert.equal(h.warmed[0], images[2].displayUrl);
+  assert.equal(h.pager().props.renderItem({ item: images[2], index: 2 }).props.active, true);
   assert.deepEqual(h.offsets, offsetsBefore, "Height-only measurements must not reposition the horizontal pager");
 });
 
@@ -150,7 +149,6 @@ for (const rtl of [false, true]) test(`an intentional gallery drag takes ownersh
   assert.equal(h.selections.at(-1), 4);
   assert.equal(h.pager().props.renderItem({ item: images[4], index: 4 }).props.active, true);
   assert.ok(h.nodes("Text").some(node => node.props.children === "5 من 8"));
-  assert.equal(h.warmed[0], images[4].displayUrl);
 
   h.align();
   assert.equal(h.offsets.length, 0, "A late content-size event cannot pull the user back after a drag");
@@ -185,7 +183,6 @@ for (const rtl of [false, true]) test(`width changes still align the selected ga
   h.showPage(5);
   assert.equal(h.selections.at(-1), 5);
   assert.equal(h.pager().props.renderItem({ item: images[5], index: 5 }).props.active, true);
-  assert.equal(h.warmed[0], images[5].displayUrl);
 });
 
 test("open gallery retains photo identity on reorder and safely falls back after removal", () => {
@@ -205,11 +202,12 @@ test("open gallery retains photo identity on reorder and safely falls back after
   assert.equal(h.selections.length, before, "A stale callback from the old list cannot select a removed photo");
 });
 
-test("new aliased display derivatives warm while legacy original-only aliases do not", () => {
+test("only the selected photo is active and moving the app to the background suspends it", () => {
   const h = mountGallery(images, 3);
-  assert.equal(h.warmed[0], images[3].displayUrl);
-  assert.equal(h.warmed.length, 8);
-  const original = "https://images.test/large-old.jpg";
-  h.updateImages([{ id: "legacy", originalUrl: original, displayUrl: original, thumbnailUrl: original }]);
-  assert.equal(h.warmed.length, 0);
+  const activePages = () => images.flatMap((item, index) => h.pager().props.renderItem({ item, index }).props.active ? [index] : []);
+  assert.deepEqual(activePages(), [3]);
+  h.setScreenActive(false);
+  assert.deepEqual(activePages(), []);
+  h.setScreenActive(true);
+  assert.deepEqual(activePages(), [3]);
 });

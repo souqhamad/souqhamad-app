@@ -27,6 +27,7 @@ import { FeedbackProvider } from "../ui/feedback";
 import { ListingPublicationProvider } from "../core/listing-publication-context";
 import { useAppUsage } from "../core/app-usage";
 import { ListingCardNetworkRecoveryProvider } from "../ui/listing-card-recovery";
+import { GalleryPreviewProvider } from "../ui/gallery-preview-context";
 void SplashScreen.preventAutoHideAsync().catch(() => {});
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -83,6 +84,7 @@ function RootContent() {
             <FeedbackProvider>
             <ListingPublicationProvider>
             <ListingCardNetworkRecoveryProvider>
+            <GalleryPreviewProvider>
             <AppLifecycle />
             <StatusBar style={welcomeVisible || scheme === "dark" ? "light" : "dark"} />
             <Stack
@@ -100,6 +102,7 @@ function RootContent() {
               <Stack.Screen name="auth" options={{ presentation: "modal" }} />
             </Stack>
             {welcomeVisible && <BrandWelcomeSplash onFinish={finishWelcome} onReady={readyWelcome} ready={welcomeReady} />}
+            </GalleryPreviewProvider>
             </ListingCardNetworkRecoveryProvider>
             </ListingPublicationProvider>
             </FeedbackProvider>
