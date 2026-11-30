@@ -21,6 +21,12 @@ function runtimeSources() {
       compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS,
         jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
     }).outputText,
+    "./use-listing-thumbnail-visibility": ts.transpileModule(fs.readFileSync(path.resolve(__dirname, "../src/features/marketplace/use-listing-thumbnail-visibility.ts"), "utf8"), {
+      compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
+    }).outputText,
+    "../../core/listing-image-sources": ts.transpileModule(fs.readFileSync(path.resolve(__dirname, "../src/core/listing-image-sources.ts"), "utf8"), {
+      compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
+    }).outputText,
     "./actual-toolbar-tools": ts.transpileModule(fs.readFileSync(path.resolve(__dirname, "../src/features/marketplace/market-toolbar-tools.tsx"), "utf8"), {
       compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS,
         jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
@@ -56,6 +62,8 @@ test("the actual marketplace feed isolates toolbar renders while retaining feed 
     const { createRoot } = require("react-dom/client");
     const counts = { feed: 0, cards: 0, cardMounts: 0, overlay: 0, tools: 0 };
     const actions = [];
+    const thumbnailRequests = [];
+    const cancelledImages = [];
     const flatten = value => Array.isArray(value)
       ? Object.assign({}, ...value.map(flatten)) : value || {};
     function control(tag = "div") {
@@ -75,10 +83,11 @@ test("the actual marketplace feed isolates toolbar renders while retaining feed 
     function ActivityIndicator(props) {
       return React.createElement("span", { "aria-label": props.accessibilityLabel || "loading", role: "status" });
     }
-    function ListingCard({ listing }) {
+    function ListingCard({ listing, thumbnailOnly, imageVisible }) {
       counts.cards++;
       React.useEffect(() => { counts.cardMounts++; }, []);
-      return React.createElement("article", { "data-listing": listing.id, style: { height: 90 } }, listing.title);
+      return React.createElement("article", { "data-listing": listing.id, "data-thumbnail-only": thumbnailOnly,
+        "data-image-visible": imageVisible, style: { height: 90 } }, listing.title);
     }
     function Button({ title, onPress }) { return React.createElement("button", { onClick: onPress }, title); }
     function EmptyState({ title, action }) { return React.createElement("div", null, title, action); }
@@ -128,6 +137,10 @@ test("the actual marketplace feed isolates toolbar renders while retaining feed 
     loaded.set("../../ui", { exports: { AppText: Text, Button, EmptyState, InlineNotice, LoadingState, ListingCard,
       Icon: () => null, fonts: { regular: "sans-serif", medium: "sans-serif", bold: "sans-serif" } } });
     loaded.set("../../core/errors", { exports: { userMessage: (error, fallback) => error?.message || fallback } });
+    loaded.set("../../core/visible-query", { exports: { useScreenActive: () => true } });
+    loaded.set("../../core/api", { exports: { assetUrl: value => value } });
+    const photoCache = { keepLoading(url) { thumbnailRequests.push(url); return () => cancelledImages.push(url); } };
+    loaded.set("../../ui/gallery-preview-context", { exports: { useListingPhotoCache: () => photoCache } });
     const { MarketFeed } = require("./actual-market-feed");
     const { MarketToolbarTools } = require("./actual-toolbar-tools");
     if (!MarketFeed) throw new Error("The actual named MarketFeed export is missing");
@@ -166,6 +179,10 @@ test("the actual marketplace feed isolates toolbar renders while retaining feed 
     render();
     globalThis.__feedHarness = {
       counts, actions, props,
+      thumbnailRequests, cancelledImages,
+      showCards(ids) { dom.flushSync(() => globalThis.__lastFeedProps.onViewableItemsChanged({
+        viewableItems: props.items.filter(item => ids.includes(item.id)).map(item => ({ item, isViewable: true })),
+      })); },
       toggleOverlay() { overlayValue = !overlayValue; render(); },
       setToolsHidden(value) { hidden.value = value; dom.flushSync(() => { for (const notify of reactions) notify(); }); },
       update(changes) { Object.assign(props, changes); render(); },
@@ -247,6 +264,32 @@ test("the actual marketplace feed isolates toolbar renders while retaining feed 
     assert.deepEqual(actions, ["scroll", "layout", "content-size", "load-more", "refresh"]);
     await page.getByRole("button", { name: "تحميل المزيد", exact: true }).click();
     assert.equal(await page.evaluate(() => globalThis.__feedHarness.actions.at(-1)), "load-more");
+  });
+
+  await t.test("visible rows keep only their thumbnails loading and always render listing data", async () => {
+    const result = await page.evaluate(() => {
+      const h = globalThis.__feedHarness;
+      const listings = h.props.items.map(item => ({ ...item, title: item.id === "third" ? " " : item.title, status: "published", images: [{
+        listingId: item.id, status: "approved", isPrimary: true, thumbnailUrl: item.id + "-thumbnail.webp", displayUrl: item.id + "-display.webp",
+      }] }));
+      h.update({ items: listings });
+      const read = id => document.querySelector(`[data-listing="${id}"]`).dataset;
+      const before = { requests: [...h.thumbnailRequests], hidden: read("first").imageVisible };
+      h.showCards(["first"]);
+      const first = { visible: read("first").imageVisible, thumbnailOnly: read("first").thumbnailOnly };
+      h.showCards(["second", "third"]);
+      const passed = { visible: read("first").imageVisible, title: document.querySelector('[data-listing="first"]').textContent };
+      const requested = [...h.thumbnailRequests];
+      const pendingBeforeRemoval = [...h.cancelledImages];
+      h.update({ items: listings.slice(1) });
+      return { before, first, passed, requested, pendingBeforeRemoval, cancelled: [...h.cancelledImages] };
+    });
+    assert.deepEqual(result.before, { requests: [], hidden: "false" });
+    assert.deepEqual(result.first, { visible: "true", thumbnailOnly: "true" });
+    assert.deepEqual(result.passed, { visible: "false", title: "First card" });
+    assert.deepEqual(result.requested, ["first-thumbnail.webp", "second-thumbnail.webp"]);
+    assert.deepEqual(result.pendingBeforeRemoval, []);
+    assert.deepEqual(result.cancelled, ["first-thumbnail.webp"]);
   });
 
   await t.test("next-page retry and clearing empty filters retain their distinct live actions", async () => {

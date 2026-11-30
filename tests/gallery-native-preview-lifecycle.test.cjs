@@ -50,7 +50,7 @@ function mount(cache, initial = {}) {
   vm.runInNewContext(code, {
     module, exports: module.exports,
     require: name => { assert.equal(name, "react/jsx-runtime"); return { jsx: (type, props, key) => ({ type, props, key }) }; },
-    Context: {}, useContext: () => cache, useOwnedCache: () => ({}), Image: "Image", StyleSheet: { absoluteFill: {} },
+    Context: {}, useContext: () => cache, useOwnedCache: shared => shared, Image: "Image", StyleSheet: { absoluteFill: {} },
     useRef: initial => { const index = cursor++; return hooks[index] ||= { current: initial }; },
     useCallback: (fn, deps) => {
       const index = cursor++;

@@ -13,7 +13,7 @@ import {
   useNativeGesture,
 } from "react-native-gesture-handler";
 import { useQueryClient } from "@tanstack/react-query";
-import { useVisibleQuery as useQuery } from "../../core/visible-query";
+import { useScreenActive, useVisibleQuery as useQuery } from "../../core/visible-query";
 import * as Crypto from "expo-crypto";
 import * as Clipboard from "expo-clipboard";
 import { api, assetUrl, getApiBaseUrl } from "../../core/api";
@@ -43,25 +43,28 @@ import {
   fonts,
   formatPrice,
 } from "../../ui";
-import { GalleryPreviewProvider, ProgressiveListingImage, ZoomableGalleryImage } from "../../ui/zoomable-gallery-image";
-import { getGalleryNeighbourIndexes, resolveGallerySelection } from "../../ui/gallery-geometry";
-import { useWarmGalleryPreviews } from "../../ui/gallery-preview-context";
+import { ProgressiveListingImage, ZoomableGalleryImage } from "../../ui/zoomable-gallery-image";
+import { resolveGallerySelection } from "../../ui/gallery-geometry";
 import { listingPhotoGap, listingPhotoHeight } from "../../ui/listing-photo-window";
 import { useListingPhotoWindow } from "../../ui/use-listing-photo-window";
+import { useListingThumbnailVisibility } from "./use-listing-thumbnail-visibility";
 type SimilarFollowState = {
   status: "ok" | "followed" | "unfollowed";
   isFollowing: boolean;
   canFollow: boolean;
 };
+const emptySimilarListings: Listing[] = [];
 
 function ListingGallery({
   images,
   initialIndex,
+  screenActive,
   onIndexChange,
   onClose,
 }: {
   images: ListingImage[];
   initialIndex: number;
+  screenActive: boolean;
   onIndexChange: (index: number) => void;
   onClose: () => void;
 }) {
@@ -96,19 +99,7 @@ function ListingGallery({
     setSelection(current => current.id === photo.id && current.index === nextIndex ? current : { id: photo.id, index: nextIndex });
     onIndexChange(nextIndex);
   }, [onIndexChange]);
-  const [viewabilityConfig] = useState(() => ({ itemVisiblePercentThreshold: 60, minimumViewTime: 80 }));
-  const previewOrder = [activeIndex, ...getGalleryNeighbourIndexes(activeIndex, images.length), ...images.map((_, i) => i)];
-  useWarmGalleryPreviews([...new Set(previewOrder)].map(i => {
-    const photo = images[i];
-    if (!photo) return undefined;
-    const display = assetUrl(photo.displayUrl);
-    const thumbnail = assetUrl(photo.thumbnailUrl);
-    const original = assetUrl(photo.originalUrl);
-    // New records alias originalUrl to the known display derivative. Legacy
-    // original-only aliases remain visible-page loads rather than warm-ups.
-    if (display && (display !== original || /-display\.webp(?:[?#]|$)/i.test(display))) return display;
-    return thumbnail && thumbnail !== original ? thumbnail : undefined;
-  }).filter((url): url is string => !!url));
+  const [viewabilityConfig] = useState(() => ({ itemVisiblePercentThreshold: 60 }));
 
   return <View style={[s.gallery, {
     paddingTop: insets.top + 60,
@@ -160,7 +151,7 @@ function ListingGallery({
             {...getListingImageSources(photo, assetUrl)}
             width={viewport.width}
             height={viewport.height}
-            active={i === activeIndex}
+            active={screenActive && i === activeIndex}
             scrollGesture={scrollGesture}
             accessibilityLabel={`صورة الإعلان ${i + 1} من ${images.length}`}
           />}
@@ -181,6 +172,7 @@ function ListingGallery({
 }
 
 export default function ListingScreen() {
+  const screenActive = useScreenActive();
   const feedback = useFeedback();
   const { colors } = useTheme();
   const s = useStyles();
@@ -230,6 +222,8 @@ export default function ListingScreen() {
   });
   const images = (listing.data?.listing.images || []).filter(photo => photo.status === "approved");
   const photoWindow = useListingPhotoWindow(images.length, listingId);
+  const detailVisible = screenActive && !gallery && !report;
+  const similarPhotos = useListingThumbnailVisibility(similar.data ?? emptySimilarListings, detailVisible);
   const saved = useQuery({
     queryKey: ["favorite", user?.id, listingId],
     queryFn: ({ signal }) =>
@@ -394,7 +388,7 @@ export default function ListingScreen() {
     saved.data?.isFavorite
   );
   return (
-    <ListingCardRecoveryProvider revision={similar.dataUpdatedAt}><GalleryPreviewProvider key={listingId}>
+    <ListingCardRecoveryProvider revision={similar.dataUpdatedAt}>
     <Screen>
         <PageHeader
           title="تفاصيل الإعلان"
@@ -433,15 +427,17 @@ export default function ListingScreen() {
         onLayout={photoWindow.onViewportLayout}
         onScroll={photoWindow.onScroll}
         scrollEventThrottle={48}
-        data={item.status === "published" ? similar.data || [] : []}
+        data={item.status === "published" ? similar.data ?? emptySimilarListings : emptySimilarListings}
         keyExtractor={candidate => candidate.id}
         initialNumToRender={3}
         maxToRenderPerBatch={4}
         windowSize={5}
         removeClippedSubviews={false}
         renderItem={({ item: candidate }) => (
-          <View style={s.similarRow}><ListingCard listing={candidate} /></View>
+          <View style={s.similarRow}><ListingCard listing={candidate} thumbnailOnly imageVisible={detailVisible && similarPhotos.visible.has(candidate.id)} /></View>
         )}
+        onViewableItemsChanged={similarPhotos.onViewableItemsChanged}
+        viewabilityConfig={similarPhotos.viewabilityConfig}
         ListHeaderComponent={
         <View style={s.content}>
           <View style={{ gap: 8 }}>
@@ -524,7 +520,7 @@ export default function ListingScreen() {
           </Card>
           <View style={s.photos} onLayout={photoWindow.onPhotosLayout}>
             {images.length ? images.map((photo, i) => <View key={photo.id} style={s.photoFrame}>
-              {i >= photoWindow.range.first && i <= photoWindow.range.last ? <ProgressiveListingImage
+              {detailVisible && i >= photoWindow.range.first && i <= photoWindow.range.last ? <ProgressiveListingImage
                 key={`${photo.displayUrl}|${photo.thumbnailUrl}|${photo.originalUrl}`}
                 previewSource={getListingImageSources(photo, assetUrl).previewSource}
                 thumbnailSource={assetUrl(photo.thumbnailUrl)}
@@ -692,6 +688,7 @@ export default function ListingScreen() {
           {gallery && images.length ? <ListingGallery
             images={images}
             initialIndex={index}
+            screenActive={screenActive}
             onIndexChange={setIndex}
             onClose={() => setGallery(false)}
           /> : null}
@@ -730,7 +727,7 @@ export default function ListingScreen() {
         </Screen>
       </Modal>
     </Screen>
-    </GalleryPreviewProvider></ListingCardRecoveryProvider>
+    </ListingCardRecoveryProvider>
   );
 }
 const useStyles = createThemedStyles((colors) => StyleSheet.create({

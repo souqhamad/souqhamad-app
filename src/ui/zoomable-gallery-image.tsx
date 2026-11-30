@@ -17,8 +17,7 @@ import Animated, {
 import { Image } from "expo-image";
 import { getGalleryPanBounds } from "./gallery-geometry";
 import { AppText, Icon, InlineNotice } from "./index";
-import { NativeGalleryPreview } from "./gallery-preview-context";
-export { GalleryPreviewProvider } from "./gallery-preview-context";
+import { NativeGalleryPreview, listingPhotoPriority } from "./gallery-preview-context";
 
 const IMAGE_WAIT_MS = 15000;
 type LayerState = { attempt: number; automaticRetries: number; status: "loading" | "loaded" | "stalled" | "error"; size?: { width: number; height: number } };
@@ -157,7 +156,8 @@ function ProgressiveListingImageContent({
   };
   const renderPreview = (url: string, layer: ReturnType<typeof useImageLayer>, label: string) => Platform.OS !== "web"
     ? <NativeGalleryPreview key={url} url={url} attempt={layer.attempt} contentFit={contentFit}
-        accessibilityLabel={label} priority={active ? 20 : 0} onLoaded={layer.loaded} onError={layer.failed} onStalled={layer.stalled} />
+        accessibilityLabel={label} priority={active ? listingPhotoPriority.gallery : listingPhotoPriority.details}
+        onLoaded={layer.loaded} onError={layer.failed} onStalled={layer.stalled} />
     : <Image key={`${url}-${layer.attempt}`} source={url} accessibilityLabel={label}
         contentFit={contentFit} cachePolicy="memory-disk" transition={0} priority={loadOriginal ? "high" : "normal"}
         onLoadStart={layer.started} onLoad={({ source: loaded }) => layer.decoded(loaded)}
@@ -394,7 +394,7 @@ export function ZoomableGalleryImage({
         accessibilityLabel={accessibilityLabel}
         style={[styles.page, { width, height }]}
       >
-        <ProgressiveListingImage
+        {active ? <ProgressiveListingImage
           key={`${source || ""}|${previewSource || ""}|${thumbnailSource || ""}`}
           source={source}
           previewSource={previewSource}
@@ -410,7 +410,7 @@ export function ZoomableGalleryImage({
           renderImage={(layers) => <Animated.View style={[StyleSheet.absoluteFill, positionStyle]}>
             <Animated.View style={[StyleSheet.absoluteFill, zoomStyle]}>{layers}</Animated.View>
           </Animated.View>}
-        />
+        /> : null}
       </View>
     </GestureDetector>
   );

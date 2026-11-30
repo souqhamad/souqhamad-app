@@ -195,11 +195,12 @@ test("cancelling a stalled stream frees the cache slot for the next selected pho
     cancel() { cancelled++; },
   })) : new Response(bytes) });
   const cache = new GalleryPreviewCache(f.load, { concurrency: 1, retained: 8, timeoutMs: 1000, automaticRetries: 0 });
-  cache.subscribe("https://images.souqhamad.com/stalled", () => {});
-  cache.subscribe(URL, () => {}, 20);
+  const leave = cache.subscribe("https://images.souqhamad.com/stalled", () => {});
   await flush();
   assert.equal(f.calls.fetch.length, 1);
-  t.mock.timers.tick(1000); await flush();
+  cache.subscribe(URL, () => {}, 20);
+  leave();
+  await flush();
   assert.equal(cancelled, 1);
   assert.equal(f.calls.fetch.length, 2);
   assert.equal(cache.snapshot(URL).status, "loaded");

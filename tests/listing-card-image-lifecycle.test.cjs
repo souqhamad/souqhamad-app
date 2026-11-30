@@ -8,7 +8,7 @@ const ts = require("typescript");
 // Execute the real card component with controlled native failure events.
 const filename = path.resolve(__dirname, "../src/ui/listing-card-image.tsx");
 const source = ts.createSourceFile(filename, fs.readFileSync(filename, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-const functions = source.statements.filter(node => ts.isFunctionDeclaration(node));
+const functions = source.statements.filter(node => ts.isFunctionDeclaration(node) && ["ListingCardImage", "ListingCardImageContent"].includes(node.name?.text));
 assert.equal(functions.length, 2);
 const code = ts.transpileModule(`${functions.map(node => node.getText(source)).join("\n")}\nmodule.exports = { ListingCardImage, ListingCardImageContent };`, {
   compilerOptions: { jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },

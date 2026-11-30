@@ -41,10 +41,11 @@ const listing = {
     originalUrl: `${fixtureOrigin}/test-assets/pending.svg`, displayUrl: `${fixtureOrigin}/test-assets/pending.svg`, thumbnailUrl: `${fixtureOrigin}/test-assets/pending.svg` }],
 };
 const reconnectImage = `${fixtureOrigin}/test-assets/reconnect.svg`;
+const reconnectDisplay = `${fixtureOrigin}/test-assets/reconnect-display.webp`;
 const reconnectListing = {
   ...listing,
   images: [{ ...listing.images[0], id: 'test-reconnect-image', status: 'approved',
-    originalUrl: reconnectImage, displayUrl: reconnectImage, thumbnailUrl: reconnectImage }],
+    originalUrl: reconnectDisplay, displayUrl: reconnectDisplay, thumbnailUrl: reconnectImage }],
 };
 const noPhotoListing = { ...listing, images: [] };
 const noPhotoLabel = 'إعلان بدون صور — سوق حمد';
@@ -78,8 +79,9 @@ function createStaticServer() {
 async function fixtureContext(browser, authenticated, label) {
   const context = await browser.newContext({ viewport: { width: 412, height: 915 }, deviceScaleFactor: 1, locale: 'ar-SA', serviceWorkers: 'block' });
   const state = { authenticated, favorite: false, favoriteReads: 0, conversationGets: 0, reports: [], sseId: 0, pendingImages: 0, similarFollowing: false, bootstrapAvailable: label !== 'bootstrap-fallback' };
-  const reconnect = { imageAvailable: false, attempts: 0 };
+  const reconnect = { imageAvailable: false, attempts: 0, initialListingSent: false, listingResponses: 0 };
   const firstPhotoResponse = new Promise(resolve => { reconnect.releaseFirstResponse = resolve; });
+  const listingResponseGate = new Promise(resolve => { reconnect.releaseListingResponses = resolve; });
   await context.route('**/*', async route => {
     const request = route.request();
     const url = new URL(request.url());
@@ -118,7 +120,15 @@ async function fixtureContext(browser, authenticated, label) {
       const sort = url.searchParams.get('sort');
       if (sort && !['best_match', 'cheapest', 'newest', 'closest', 'best_condition', 'lowest_mileage'].includes(sort)) return json({ error: 'invalid_search_filters' }, 400);
       if (label === 'bootstrap-fallback') return json({ listings: [], pagination });
-      if (label === 'card-reconnect') return json({ listings: [reconnectListing], pagination });
+      if (label === 'card-reconnect') {
+        // Let the card receive its initial data. Any live refresh then waits
+        // until the image recovery check has finished.
+        if (reconnect.initialListingSent) await listingResponseGate;
+        reconnect.initialListingSent = true;
+        await json({ listings: [reconnectListing], pagination }).then(() => { reconnect.listingResponses++; })
+          .catch(error => { if (!page.isClosed()) throw error; });
+        return;
+      }
       if (label === 'confirmed-photo-absence') return json({ listings: [noPhotoListing], pagination });
       return json({ listings: [listing], pagination });
     }
@@ -376,9 +386,7 @@ async function main() {
         await expect(card.getByRole('img', { name: 'تعذّر تحميل الصورة', exact: true })).toBeVisible();
         await expect(card.getByLabel(noPhotoLabel)).toHaveCount(0);
         await screenshot(page, 'card-reconnect-before');
-        const listingReads = () => report.requests.filter(request =>
-          request.scenario === 'card-reconnect' && request.path === '/api/marketplace/listings').length;
-        const initialReads = listingReads();
+        const initialResponses = reconnect.listingResponses;
         await context.setOffline(true);
         await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false);
         reconnect.imageAvailable = true;
@@ -389,9 +397,13 @@ async function main() {
           reconnectImage)).toBe(true);
         await expect(card.getByText('تعذّر تحميل الصورة')).toHaveCount(0);
         await expect(card.getByLabel(noPhotoLabel)).toHaveCount(0);
-        assert.equal(listingReads(), initialReads, 'The existing card must recover without a new list response');
+        assert.equal(reconnect.listingResponses, initialResponses, 'The existing card must recover without a new list response');
         await screenshot(page, 'card-reconnect-after');
-      } finally { reconnect.releaseFirstResponse(); await context.close(); }
+      } finally {
+        reconnect.releaseFirstResponse();
+        await context.close();
+        reconnect.releaseListingResponses();
+      }
     });
     await runCase('no unexpected API, unapproved image, remote page, or browser exception escaped fixtures', async () => {
       assert.deepEqual(report.unexpectedApi, []);

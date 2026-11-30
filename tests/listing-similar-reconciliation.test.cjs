@@ -20,7 +20,7 @@ function sources() {
     recovery: ts.transpileModule(fs.readFileSync(path.resolve(__dirname, "../src/ui/listing-card-recovery.tsx"), "utf8"), {
       compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
     }).outputText,
-    actual: ts.transpileModule(`const { useState, useRef, useEffect, useLayoutEffect } = require("react");\nconst { View, FlatList, Screen, PageHeader, Icon, AppText, Button, Card, Pressable, Modal, Field, EmptyState, LoadingState, Image, GalleryPreviewProvider, ListingCardRecoveryProvider, GestureHandlerRootView, ListingGallery, ProgressiveListingImage, ListingCard, useFeedback, useTheme, useLocalSearchParams, useAuth, useBootstrap, useSafeAreaInsets, useQueryClient, useMutation, useListingPhotoWindow, useQuery, api, parseSimilarListings, router, fonts, formatPrice, StyleSheet, getListingImageSources, assetUrl, createThemedStyles, listingPhotoHeight, listingPhotoGap, Crypto } = require("hosts");\n${styles}\n${screen}`, {
+    actual: ts.transpileModule(`const { useState, useRef, useEffect, useLayoutEffect } = require("react");\nconst { View, FlatList, Screen, PageHeader, Icon, AppText, Button, Card, Pressable, Modal, Field, EmptyState, LoadingState, Image, ListingCardRecoveryProvider, GestureHandlerRootView, ListingGallery, ProgressiveListingImage, ListingCard, useFeedback, useTheme, useLocalSearchParams, useAuth, useBootstrap, useSafeAreaInsets, useQueryClient, useMutation, useListingPhotoWindow, useScreenActive, useListingThumbnailVisibility, useQuery, api, parseSimilarListings, router, fonts, formatPrice, StyleSheet, getListingImageSources, assetUrl, createThemedStyles, listingPhotoHeight, listingPhotoGap, Crypto } = require("hosts");\nconst emptySimilarListings = [];\n${styles}\n${screen}`, {
       compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
     }).outputText,
   };
@@ -50,7 +50,7 @@ test("similar results retain the actual detail hosts, gallery selection and retu
     loaded.set("../core/visible-query", { exports: { useScreenActive: () => true } });
     loaded.set("expo-network", { exports: {} });
     const { ListingCardRecoveryProvider } = require("recovery");
-    const counts = { provider: 0, photos: 0 }, routes = [];
+    const counts = { photos: 0 }, routes = [];
     const flatten = value => {
       const result = Array.isArray(value) ? Object.assign({}, ...value.map(flatten)) : { ...value };
       if (typeof result.lineHeight === "number") result.lineHeight = `${result.lineHeight}px`;
@@ -68,7 +68,6 @@ test("similar results retain the actual detail hosts, gallery selection and retu
           props.data.map(item => React.createElement(React.Fragment, { key: props.keyExtractor(item) }, props.renderItem({ item }))),
           element(props.ListFooterComponent)));
     }
-    function GalleryPreviewProvider(props) { React.useEffect(() => { counts.provider++; }, []); return props.children; }
     function ProgressiveListingImage(props) {
       React.useEffect(() => { counts.photos++; }, []);
       const layers = React.createElement("div", { "data-photo": props.previewSource, style: { height: "100%" } });
@@ -80,7 +79,7 @@ test("similar results retain the actual detail hosts, gallery selection and retu
     const sourceListing = { id: "source", sellerId: "seller", category: "cars", status: "published", title: "Current listing", description: "Details stay first", attributes: {}, images: [0, 1].map(id => ({ id: `photo-${id}`, status: "approved", displayUrl: `display-${id}`, thumbnailUrl: `thumb-${id}` })) };
     let similar = { isPending: true, data: undefined, isError: false };
     const hosts = {
-      View, AppText, Button, FlatList, GalleryPreviewProvider, ListingCardRecoveryProvider, ProgressiveListingImage, ListingGallery, ListingCard,
+      View, AppText, Button, FlatList, ListingCardRecoveryProvider, ProgressiveListingImage, ListingGallery, ListingCard,
       Crypto: { randomUUID: () => "00000000-0000-4000-8000-000000000001" },
       Screen: props => props.scroll ? null : React.createElement(View, { style: { height: 844, position: "relative", overflow: "hidden" } }, props.children),
       PageHeader: props => React.createElement("header", { style: { height: 52, flexShrink: 0 } }, props.title),
@@ -91,6 +90,8 @@ test("similar results retain the actual detail hosts, gallery selection and retu
       useFeedback: () => ({}), useTheme: () => ({ colors }),
       useLocalSearchParams: () => ({ listingId: "source" }), useAuth: () => ({ user: null }), useBootstrap: () => ({ data: { categories: [] } }),
       useSafeAreaInsets: () => ({ bottom: 34 }), useQueryClient: () => ({}), useMutation: () => ({}),
+      useScreenActive: () => true,
+      useListingThumbnailVisibility: () => ({ visible: new Set(), onViewableItemsChanged: () => {}, viewabilityConfig: {} }),
       useListingPhotoWindow: () => ({ range: { first: 0, last: 1 }, onScroll: () => {}, onViewportLayout: () => {}, onPhotosLayout: () => {} }),
       useQuery: options => options.queryKey[0] === "listing" ? options.queryKey[2] === "similar" ? similar : { data: { listing: sourceListing } } : {},
       api: {}, parseSimilarListings: () => [], router: { push: route => routes.push(route) }, fonts: {}, formatPrice: () => "100 ريال",

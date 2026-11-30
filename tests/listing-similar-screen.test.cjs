@@ -4,6 +4,7 @@ const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
 const ts = require("typescript");
+const { canShowListingCardPhoto, getListingCover, getCardThumbnail, getListingCardImageSources } = require("../src/core/listing-image-sources.ts");
 
 function declaration(file, name) {
   const filename = path.resolve(__dirname, file);
@@ -44,7 +45,10 @@ function harness(initial = {}) {
     parseSimilarListings: value => value.listings,
     router: { push: route => navigations.push(route) },
     fonts: {}, formatPrice: () => "price", StyleSheet: { absoluteFill: {} },
-    getListingCardImageSources: () => ({}), assetUrl: value => value,
+    canShowListingCardPhoto, getListingCover, getCardThumbnail, getListingCardImageSources,
+    assetUrl: value => value,
+    useScreenActive: () => true, emptySimilarListings: [],
+    useListingThumbnailVisibility: () => ({ visible: new Set(["first"]), onViewableItemsChanged: () => {}, viewabilityConfig: {} }),
   });
   return {
     queries, requests, navigations, photoWindow,
@@ -71,6 +75,9 @@ test("the actual detail places the same native cards after every old section and
   assert.equal(typeof card.type, "function");
   assert.equal(card.type.name, "ListingCard");
   assert.equal(card.props.listing, list.props.data[0]);
+  assert.equal(card.props.thumbnailOnly, true);
+  assert.equal(card.props.imageVisible, true);
+  assert.equal(list.props.renderItem({ item: list.props.data[1] }).props.children.props.imageVisible, false);
   assert.equal(card.props.onPress, undefined, "The shared card retains its existing Router navigation");
   assert.equal(list.props.keyExtractor(list.props.data[0]), "first");
   const actualCard = h.card(fixture("first"));
@@ -112,4 +119,22 @@ test("public similar reads use the existing endpoint and a separate cancellable 
   h.base({ data: { listing: fixture("source", { status: "draft" }) } });
   h.render();
   assert.equal(h.queries.filter(query => query.queryKey[2] === "similar").at(-1).enabled, false);
+});
+
+test("the actual published card withholds its photo until the matching listing details are present", () => {
+  const h = harness();
+  const thumbnail = "https://images.test/thumbnail.webp";
+  const photo = { listingId: "first", status: "approved", thumbnailUrl: thumbnail };
+  const listing = fixture("first", { title: "عنوان الإعلان", city: "الرياض", price: 100, images: [photo] });
+
+  for (const title of [undefined, " "]) {
+    assert.equal(nodes(h.card({ ...listing, title }), "ListingCardImage").length, 0);
+  }
+  const ready = h.card(listing);
+  assert.ok(text(ready).includes(listing.title));
+  assert.ok(text(ready).includes(listing.city));
+  assert.deepEqual(Array.from(nodes(ready, "ListingCardImage")[0].props.sources), [thumbnail]);
+
+  const mismatched = h.card({ ...listing, images: [{ ...photo, listingId: "other" }] });
+  assert.equal(nodes(mismatched, "ListingCardImage")[0].props.sources.length, 0);
 });
