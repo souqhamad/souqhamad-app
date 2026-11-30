@@ -57,6 +57,7 @@ async function main() {
   const browser = await chromium.launch({ headless: true });
   try {
     for (const theme of ["light", "dark"]) await scenario(browser, `account-save-${theme}`, async ({ page, context }) => {
+      await page.clock.install();
       const state = await installProfile(context);
       let release;
       state.hold = new Promise(resolve => { release = resolve; });
@@ -80,16 +81,23 @@ async function main() {
       await expect(page.getByText("الخدمة غير متاحة مؤقتًا. حاول لاحقًا.", { exact: true })).toBeVisible();
       await expect(page.getByRole("textbox").first()).toHaveValue("بيانات تبقى عند الفشل");
       await expect(page.getByText(/TypeError|secret-stack/)).toHaveCount(0);
-      await page.waitForTimeout(4500);
+      await page.clock.fastForward(4500);
       await expect(page.getByText("الخدمة غير متاحة مؤقتًا. حاول لاحقًا.", { exact: true })).toBeVisible();
+      await page.clock.fastForward(4000);
+      await expect(page.getByText("الخدمة غير متاحة مؤقتًا. حاول لاحقًا.", { exact: true })).toHaveCount(0);
+      await expect(page.getByRole("textbox").first()).toHaveValue("بيانات تبقى عند الفشل");
     }, theme);
 
     await scenario(browser, "account-delete-confirm-cancel", async ({ page, context }) => {
+      await page.clock.install();
       const state = await installProfile(context);
       await page.goto(fixture.origin + "/account/edit");
       await page.getByRole("button", { name: "حذف حسابي نهائيًا", exact: true }).click();
       const dialog = page.getByRole("dialog", { name: "حذف حسابك؟", exact: true });
       await expect(dialog).toBeVisible();
+      await page.clock.fastForward(13000);
+      await expect(dialog).toBeVisible();
+      assert.equal(state.deletes, 0);
       await dialog.getByRole("button", { name: "إلغاء", exact: true }).click();
       assert.equal(state.deletes, 0);
       await page.getByRole("button", { name: "حذف حسابي نهائيًا", exact: true }).click();
@@ -113,7 +121,8 @@ async function main() {
       await expect(page.getByRole("button", { name: "إغلاق الرسالة", exact: true })).toHaveCount(1);
     });
 
-    await scenario(browser, "editor-modal-publication-error-and-retry", async ({ page, context }) => {
+    await scenario(browser, "publication-retry-and-automatic-result-dismissal", async ({ page, context }) => {
+      await page.clock.install();
       const draft = { ...fixture.listing, sellerId: fixture.user.id, status: "draft", price: 100, images: [] };
       let publishCount = 0;
       let fail = true;
@@ -131,6 +140,10 @@ async function main() {
       };
       await context.route(`**/api/marketplace/me/listings/${fixture.listingId}`, handle);
       await context.route(`**/api/marketplace/listings/${fixture.listingId}`, handle);
+      await context.route(url => url.pathname === "/api/marketplace/me/listings", route =>
+        route.request().method() === "GET"
+          ? json(route, { listings: [draft], pagination: { page: 1, limit: 24, hasMore: false, nextPage: null } })
+          : route.fallback());
       await page.goto(fixture.origin + `/create/${fixture.listingId}`);
       await page.getByRole("button", { name: "معاينة الإعلان", exact: true }).click();
       await page.getByRole("button", { name: "نشر الإعلان", exact: true }).click();
@@ -139,15 +152,19 @@ async function main() {
       await page.screenshot({ path: path.join(output, "publish-confirmation.png") });
       await confirm.getByRole("button", { name: "تأكيد النشر", exact: true }).click();
       await expect.poll(() => publishCount).toBe(1);
-      await expect(page.getByText("تعذّر الاتصال. أعد المحاولة.", { exact: true })).toBeVisible();
-      await expect(page.getByText(/^تم حفظ الإعلان(?: والصور)?$/)).toHaveCount(0);
-      await page.screenshot({ path: path.join(output, "publish-modal-error.png") });
+      await expect(page).toHaveURL(fixture.origin + "/listings");
+      const retry = page.getByRole("button", { name: "إعادة المحاولة", exact: true });
+      await expect(retry).toBeVisible();
+      await expect(page.getByText("تم نشر إعلانك", { exact: true })).toHaveCount(0);
+      await page.clock.fastForward(9000);
+      await expect(retry).toBeVisible();
       fail = false;
-      await page.getByRole("button", { name: "نشر الإعلان", exact: true }).click();
-      await confirm.getByRole("button", { name: "تأكيد النشر", exact: true }).click();
-      await expect(page.getByRole("dialog", { name: "تم نشر إعلانك", exact: true })).toBeVisible();
-      await page.getByRole("dialog", { name: "تم نشر إعلانك", exact: true }).getByRole("button", { name: "عرض الإعلان", exact: true }).click();
-      await expect(page.getByText("تعذّر الاتصال. أعد المحاولة.", { exact: true })).toHaveCount(0);
+      await retry.click();
+      const published = page.getByText("تم نشر إعلانك", { exact: true });
+      await expect(published).toBeVisible();
+      await expect(published).toHaveCount(0, { timeout: 8500 });
+      await expect(retry).toHaveCount(0);
+      await expect(page.getByRole("button", { name: draft.title, exact: true })).toBeVisible();
       assert.equal(publishCount, 2);
       assert.equal(draft.images.length, 0, "No new photo requirement was introduced");
     });

@@ -1,8 +1,8 @@
 import { useActionMutation as useMutation } from "../../ui/action-mutation";
 import { SystemAlert as Alert, useFeedback } from "../../ui/feedback";
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
-import { FlatList, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
-import { useTheme } from "../../ui/theme-context";
+import { FlatList, ScrollView, StyleSheet, View } from "react-native";
+import { SilentRefreshControl } from "../../ui/silent-refresh-control";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useVisibleInfiniteQuery as useInfiniteQuery } from "../../core/visible-query";
@@ -30,6 +30,7 @@ import {
 
 const statuses: Record<Listing["status"], string> = {
   draft: "مسودة",
+  submitting: "جارٍ تجهيز النشر",
   pending: "قيد المراجعة",
   published: "منشور",
   paused: "متوقف",
@@ -49,7 +50,6 @@ const filters = [
 
 export default function ListingsScreen() {
   const feedback = useFeedback();
-  const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const { user, status } = useAuth();
   const { coordinator, jobs } = useListingPublication();
@@ -82,7 +82,7 @@ export default function ListingsScreen() {
       ),
     onSuccess: (result, variables) => {
       const state = result.listing?.status;
-      const messages: Partial<Record<Listing["status"], string>> = { published: "تم نشر إعلانك", paused: "تم إيقاف إعلانك", deleted: "تم حذف الإعلان", sold: "تم تسجيل الإعلان كمباع", pending: "الإعلان قيد المراجعة", draft: "تم حفظ المسودة", rejected: "الإعلان غير منشور" };
+      const messages: Partial<Record<Listing["status"], string>> = { published: "تم نشر إعلانك", paused: "تم إيقاف إعلانك", deleted: "تم حذف الإعلان", sold: "تم تسجيل الإعلان كمباع", pending: "الإعلان قيد المراجعة", rejected: "الإعلان غير منشور" };
       if (state === "published" && variables.action === "publish" && variables.previousStatus === "paused") feedback.success("تم استئناف نشر إعلانك");
       else if (state && messages[state]) feedback.success(messages[state]!);
       else feedback.info("تم تحديث حالة الإعلان");
@@ -167,7 +167,7 @@ export default function ListingsScreen() {
     void loadNextPage();
   }, [user, filter, items.length, lookupScope, query.hasNextPage, query.isFetching, query.isError, failedPage, loadNextPage]);
   const menuListing = all.find(item => item.id === menuListingId);
-  const menuItems: ActionMenuItem[] = menuListing ? [{
+  const menuItems: ActionMenuItem[] = menuListing && menuListing.status !== "submitting" ? [{
     label: "تعديل",
     icon: "create-outline",
     onPress: () => router.push(`/create/${encodeURIComponent(menuListing.id)}`),
@@ -181,7 +181,7 @@ export default function ListingsScreen() {
     } else if (["draft", "paused", "pending"].includes(menuListing.status)) {
       menuItems.push({ label: menuListing.status === "paused" ? "استئناف النشر" : "نشر", icon: "cloud-upload-outline", disabled: update.isPending, onPress: () => action(menuListing, "publish") });
     }
-    menuItems.push({ label: "حذف", icon: "trash-outline", destructive: true, disabled: update.isPending, onPress: () => action(menuListing, "delete") });
+    menuItems.push({ label: menuListing.status === "submitting" ? "إلغاء طلب النشر" : "حذف", icon: "trash-outline", destructive: true, disabled: update.isPending, onPress: () => action(menuListing, "delete") });
   }
   if (status === "loading") return <Screen><LoadingState /></Screen>;
   if (!user) return <Screen>
@@ -243,12 +243,9 @@ export default function ListingsScreen() {
       ListHeaderComponent={hasError && items.length ? <View style={s.notice}><InlineNotice message={userMessage(displayError, "تعذّر تحديث إعلاناتك.")} onRetry={retryListings} busy={query.isFetching} /></View> : undefined}
       onEndReached={() => { if (query.hasNextPage && !query.isFetching && !hasError) void loadNextPage(); }}
       onEndReachedThreshold={0.5}
-      refreshControl={<RefreshControl
+      refreshControl={<SilentRefreshControl
         refreshing={query.isRefetching && !query.isFetchingNextPage}
         onRefresh={() => void query.refetch()}
-        tintColor={colors.primary}
-        colors={[colors.primary]}
-        progressBackgroundColor={colors.surface}
       />}
       ListEmptyComponent={query.isPending || findingFilteredListings ? <LoadingState /> : hasError ? <EmptyState
         title="تعذّر تحميل إعلاناتك"
@@ -271,7 +268,7 @@ export default function ListingsScreen() {
             statusLabel={publication ? publicationLabel(publication) : statuses[item.status]}
             onPress={() => {
               if (publication?.phase === "failed") { coordinator.retry(publication.id); return; }
-              if (publication && publication.phase !== "complete") return;
+              if (item.status === "submitting" || (publication && publication.phase !== "complete")) return;
               router.push(item.status === "published" ? `/listings/${encodeURIComponent(item.id)}` : `/create/${encodeURIComponent(item.id)}`);
             }}
             onMenuPress={publication ? undefined : () => setMenuListingId(item.id)}
@@ -283,7 +280,7 @@ export default function ListingsScreen() {
         </View>;
       }}
     />
-    <ActionMenu visible={!!menuListing} title={menuListing?.title || "مسودة إعلان"} items={menuItems} onClose={() => setMenuListingId(null)} />
+    <ActionMenu visible={!!menuListing} title={menuListing?.title || "إعلان"} items={menuItems} onClose={() => setMenuListingId(null)} />
   </Screen>;
 }
 

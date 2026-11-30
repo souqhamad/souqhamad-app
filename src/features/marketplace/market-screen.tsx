@@ -1,5 +1,4 @@
 import { ListingCardRecoveryProvider } from "../../ui/listing-card-recovery";
-import { openAssistant } from "../assistant/entry";
 import { useFeedback } from "../../ui/feedback";
 import { createThemedStyles, useTheme } from "../../ui/theme-context";
 import { LocationPinIcon } from "../../ui/location-pin-icon";
@@ -286,8 +285,17 @@ export default function MarketScreen() {
           <InlineNotice message="تعذّر تحديث بيانات السوق." busy={bootstrap.isFetching} onRetry={() => void bootstrap.refetch()} />
         )}
         <View style={s.creationActions}>
-          <Pressable accessibilityRole="button" accessibilityLabel="أنشئ إعلانك مع حمد" onPress={() => openAssistant("listing")} style={[s.createAction, s.hamadAction]}><Icon name="megaphone-outline" size={14} color={colors.onPrimary} /><AppText numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} maxFontSizeMultiplier={1.2} style={[s.createLabel, { color: colors.onPrimary }]}>إعلان مع حمد</AppText></Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="أنشئ إعلانك يدويًا" onPress={() => router.push("/create/manual")} style={s.createAction}><Icon name="megaphone-outline" size={14} color={colors.text} /><AppText numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} maxFontSizeMultiplier={1.2} style={s.createLabel}>إعلان يدوي</AppText></Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="إنشاء إعلان"
+            onPress={() => router.push("/create/manual")}
+            style={s.createAction}
+          >
+            <Icon name="megaphone-outline" size={14} color={colors.onPrimary} />
+            <AppText numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} maxFontSizeMultiplier={1.2} style={s.createLabel}>
+              إنشاء إعلان
+            </AppText>
+          </Pressable>
         </View>
         <View style={s.searchRow}>
           <View style={s.search}>
@@ -387,9 +395,8 @@ const useStyles = createThemedStyles((colors) => StyleSheet.create({
   // Cover the upper and side gutters as well as the rounded toolbar corners.
   floatingToolbar: { position: "absolute", top: 0, left: 0, right: 0, paddingHorizontal: 8, backgroundColor: colors.background, zIndex: 2, elevation: 2 },
   creationActions: { flexDirection: "row-reverse", gap: 6 },
-  createAction: { flex: 1, minWidth: 0, minHeight: 32, borderRadius: 6, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, flexDirection: "row-reverse", alignItems: "center", justifyContent: "center", paddingHorizontal: 5, paddingVertical: 3, gap: 4 },
-  hamadAction: { backgroundColor: colors.primaryFill, borderColor: colors.primaryFill },
-  createLabel: { fontSize: 11.5, lineHeight: 18, fontFamily: fonts.medium, color: colors.text, flexShrink: 1, textAlign: "center" },
+  createAction: { flex: 1, minWidth: 0, minHeight: 32, borderRadius: 6, borderWidth: 1, borderColor: colors.primaryFill, backgroundColor: colors.primaryFill, flexDirection: "row-reverse", alignItems: "center", justifyContent: "center", paddingHorizontal: 5, paddingVertical: 3, gap: 4 },
+  createLabel: { fontSize: 11.5, lineHeight: 18, fontFamily: fonts.medium, color: colors.onPrimary, flexShrink: 1, textAlign: "center" },
   searchRow: { flexDirection: "row-reverse", gap: 4 },
   search: { flex: 1, minWidth: 0, height: 36, borderWidth: 1, borderColor: colors.border, borderRadius: 6, backgroundColor: colors.subtle, paddingHorizontal: 8, flexDirection: "row-reverse", gap: 5, alignItems: "center" },
   searchInput: { flex: 1, minWidth: 0, height: 36, fontFamily: fonts.regular, fontSize: 14, color: colors.text, textAlign: "right", writingDirection: "rtl", paddingVertical: 0 },

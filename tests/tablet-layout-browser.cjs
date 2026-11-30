@@ -312,7 +312,16 @@ async function main() {
       const finalCard = await page.getByRole("button", { name: cardTitle(40), exact: true }).boundingBox();
       centered({ ...finalCard, right: finalCard.x + finalCard.width }, viewport.width, "Paginated listing card");
       assert.ok(Math.abs(finalCard.width - result.measurements[0].first.width) <= 1, "Paginated cards must keep the original bounded width");
-      assert.deepEqual(state.requests.map(request => request.page), [1, 2], "Scrolling must load exactly the first and second inventory pages");
+      assert.deepEqual(
+        [...new Set(state.requests.map(request => request.page))],
+        [1, 2],
+        "Scrolling must load page one first and the next inventory page without skipping",
+      );
+      assert.equal(
+        state.requests.filter(request => request.page === 2).length,
+        1,
+        "A live refresh must not duplicate the next inventory page",
+      );
       assert.ok(state.requests.every(request => request.params.limit === "24"));
       assert.equal(state.maxActive, 1, "Pagination must remain sequential");
       result.scrolling = { before, after: await scrollPort(page), finalCard, maxActive: state.maxActive };

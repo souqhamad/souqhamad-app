@@ -20,7 +20,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { assetUrl } from "../core/api";
 import { useBootstrap } from "../core/bootstrap";
-import { formatRelativeListingTime } from "../core/presentation";
+import { formatPrice as formatListingPrice, formatRelativeListingTime } from "../core/presentation";
 import { getListingCardImageSources } from "../core/listing-image-sources";
 import type { Listing } from "../core/types";
 import { fonts, radius } from "./theme";
@@ -366,14 +366,8 @@ export function ActionMenu({
     </View>
   </Modal>;
 }
-export function formatPrice(price: Listing["price"]) {
-  return typeof price === "number"
-    ? `${new Intl.NumberFormat("ar-SA").format(price)} ر.س`
-    : price === "bid"
-      ? "على السوم"
-      : price === "negotiable"
-        ? "قابل للتفاوض"
-        : "السعر لدى المعلن";
+export function formatPrice(price: Listing["price"], priceMode?: Listing["priceMode"]) {
+  return price == null ? "السعر لدى المعلن" : formatListingPrice(price, priceMode);
 }
 export function ListingCard({
   listing,
@@ -452,7 +446,7 @@ export function ListingCard({
         <AppText
           style={s.listingPrice}
         >
-          {formatPrice(listing.price)}
+          {formatPrice(listing.price, listing.priceMode)}
         </AppText>
         <View style={s.listingMeta}>
           <View style={s.listingMetaItem}><Icon name="time-outline" size={13} color={colors.muted} /><AppText numberOfLines={1} style={s.listingMetaText}>{date ? formatRelativeListingTime(date) : "وقت غير محدد"}</AppText></View>

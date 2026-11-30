@@ -100,6 +100,8 @@ export function FeedbackHost({ modal = false }: { modal?: boolean }) {
     return () => subscription.remove();
   }, []);
   useEffect(() => {
+    // React Native Web reports a screen reader as enabled without detecting one.
+    if (Platform.OS === "web") return;
     let active = true;
     void AccessibilityInfo.isScreenReaderEnabled().then(value => { if (active) setScreenReader(value); }).catch(() => {});
     const subscription = AccessibilityInfo.addEventListener("screenReaderChanged", setScreenReader);
@@ -109,8 +111,9 @@ export function FeedbackHost({ modal = false }: { modal?: boolean }) {
   const message = owns ? snapshot.message : null;
   const dialog = owns ? snapshot.dialog : null;
   useEffect(() => {
-    if (!message || dialog || !appActive || screenReader || message.tone === "error") return;
-    const timer = setTimeout(() => feedbackStore.dismiss(message.id), 4200);
+    if (!message || dialog || !appActive) return;
+    const duration = screenReader ? 12000 : message.tone === "error" || message.tone === "warning" ? 8000 : 4200;
+    const timer = setTimeout(() => feedbackStore.dismiss(message.id), duration);
     return () => clearTimeout(timer);
   }, [message, dialog, appActive, screenReader]);
   useEffect(() => {

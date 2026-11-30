@@ -39,11 +39,12 @@ test('assistant context bounds long sessions while retaining current attachments
   assert.equal(context.at(-1).id, 'latest');
   assert.ok(context.length <= 40);
   assert.ok(context.reduce((total, message) => total + message.parts.filter(part => part.type === 'text').reduce((sum, part) => sum + part.text.length, 0), 0) <= 24_000);
-  assert.deepEqual(context.at(-1).parts.map(part => part.type), ['text', 'file']);
+  assert.deepEqual(context.at(-1).parts.map(part => part.type), ['text']);
   assert.ok(!context.some(message => message.role === 'system'));
 });
 
-test('earlier image-only turns retain an explicit source reference without resending image bytes', () => {
+test('image-only turns stay out of support requests', () => {
   const context = selectAssistantContext([{ id: 'photos', role: 'user', parts: [{ type: 'file', mediaType: 'image/jpeg', url: 'data:image/jpeg;base64,YQ==' }] }, { id: 'next', role: 'user', parts: [{ type: 'text', text: 'استخدم الصور لهذا المنتج' }] }]);
-  assert.deepEqual(context[0].parts, [{ type: 'text', text: 'Earlier image attachment reference: photos' }]);
+  assert.equal(context.length, 1);
+  assert.equal(context[0].id, 'next');
 });

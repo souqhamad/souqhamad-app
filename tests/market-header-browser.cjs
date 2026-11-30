@@ -116,8 +116,7 @@ async function sample(page, milliseconds = 850) {
   do {
     frames.push(await geometry(page));
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
-  } while (Date.now() - start < milliseconds);
-  assert.ok(frames.length > 8, "Motion evidence requires multiple presented frames");
+  } while (frames.length < 9 || Date.now() - start < milliseconds);
   return frames;
 }
 

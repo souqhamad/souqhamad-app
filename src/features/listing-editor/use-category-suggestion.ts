@@ -4,7 +4,6 @@ import type { Category } from "../../core/types";
 
 type Suggestion = { category: string; categoryOption: string; carModel: string };
 type Scope = { ownerId: string; title: string };
-type Feedback = Scope & { status: "idle" | "pending" | "suggested" };
 type Input = Scope & { enabled: boolean; categories: readonly Category[] };
 type RequestSuggestion = (title: string, signal: AbortSignal) => Promise<unknown>;
 const emptyCategories: readonly Category[] = [];
@@ -24,10 +23,9 @@ function validatedSuggestion(value: unknown, categories: readonly Category[]): S
 
 // The same session drives the hook and the race tests. A cancelled request is
 // ignored even when a transport/provider still resolves after its abort signal.
-export function createCategorySuggestionSession({ request, onSuggestion, onFeedback }: {
+export function createCategorySuggestionSession({ request, onSuggestion }: {
   request: RequestSuggestion;
   onSuggestion: (suggestion: Suggestion, scope: Scope) => void;
-  onFeedback: (feedback: Feedback) => void;
 }) {
   let sequence = 0;
   let locked = false;
@@ -57,15 +55,13 @@ export function createCategorySuggestionSession({ request, onSuggestion, onFeedb
       timer = setTimeout(async () => {
         timer = undefined;
         if (!current()) return;
-        onFeedback({ ...scope, status: "pending" });
         try {
           const response = await request(title, abort.signal);
           if (!current()) return;
           const suggestion = validatedSuggestion(response, input.categories);
           if (suggestion) applySuggestion(suggestion, scope);
-          onFeedback({ ...scope, status: suggestion ? "suggested" : "idle" });
         } catch {
-          if (current()) onFeedback({ ...scope, status: "idle" });
+          // The editor is still usable without a result from the classifier.
         }
       }, 600);
     },
@@ -79,12 +75,9 @@ export function useCategorySuggestion({ ownerId, title, enabled, categories, onS
   categories?: readonly Category[];
   onSuggestion: (suggestion: Suggestion, scope: Scope) => void;
 }) {
-  const [feedback, setFeedback] = useState<Feedback | null>(null);
-  const [manual, setManual] = useState(false);
   const [session] = useState(() => createCategorySuggestionSession({
     request: (suggestionTitle, signal) => api.post("/api/marketplace/listing-category", { title: suggestionTitle }, { signal }),
     onSuggestion,
-    onFeedback: setFeedback,
   }));
   useEffect(() => { session.setOnSuggestion(onSuggestion); }, [session, onSuggestion]);
   const catalog = categories ?? emptyCategories;
@@ -93,10 +86,7 @@ export function useCategorySuggestion({ ownerId, title, enabled, categories, onS
     return session.cancel;
   }, [session, ownerId, title, enabled, catalog]);
   return {
-    status: enabled && !manual && feedback?.ownerId === ownerId && feedback.title === title.trim()
-      ? feedback.status
-      : "idle",
-    lockManualSelection() { session.lock(); setManual(true); },
+    lockManualSelection: session.lock,
     cancel: session.cancel,
   };
 }

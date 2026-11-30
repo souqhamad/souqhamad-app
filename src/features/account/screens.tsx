@@ -1,7 +1,8 @@
 import { useActionMutation as useMutation } from "../../ui/action-mutation";
 import { useFeedback } from "../../ui/feedback";
 import React, { useEffect, useState } from "react";
-import { Linking, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { Linking, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { SilentRefreshControl } from "../../ui/silent-refresh-control";
 import { router } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useVisibleQuery as useQuery } from "../../core/visible-query";
@@ -62,12 +63,9 @@ export function AccountScreen() {
       <ScrollView
         contentContainerStyle={shared.content}
         refreshControl={
-          <RefreshControl
+          <SilentRefreshControl
             refreshing={refreshing}
             onRefresh={() => void reload()}
-            tintColor={palette.primary}
-            colors={[palette.primary]}
-            progressBackgroundColor={palette.surface}
           />
         }
       >
@@ -533,12 +531,9 @@ export function FollowsScreen() {
         <ScrollView
           contentContainerStyle={shared.content}
           refreshControl={
-            <RefreshControl
+            <SilentRefreshControl
               refreshing={query.isRefetching}
               onRefresh={() => void query.refetch()}
-              tintColor={palette.primary}
-              colors={[palette.primary]}
-              progressBackgroundColor={palette.surface}
             />
           }
         >

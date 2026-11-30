@@ -30,10 +30,12 @@ export type Listing = {
   description?: string;
   category: string;
   price?: number | "bid" | "negotiable";
+  priceMode?: "negotiable";
   city?: string;
   condition?: "new" | "used" | "like_new" | "damaged";
   status:
     | "draft"
+    | "submitting"
     | "pending"
     | "published"
     | "paused"

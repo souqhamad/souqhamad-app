@@ -59,7 +59,11 @@ async function installImages(context, scenario, originalOnly = false) {
     return { id: `test-gallery-${index + 1}`, listingId: fixture.listingId, status: "approved", isPrimary: index === 0, originalUrl: url("original"), displayUrl: originalOnly ? "" : url("display"), thumbnailUrl: originalOnly ? "" : url("thumbnail") };
   });
   const listing = { ...fixture.listing, images };
-  await context.route(`**/api/marketplace/listings/${fixture.listingId}`, route => route.fulfill({ contentType: "application/json", headers, body: JSON.stringify({ listing }) }));
+  await context.route(url => url.origin === fixture.fixtureOrigin && url.pathname === `/api/marketplace/listings/${fixture.listingId}`, route => {
+    if (route.request().method() === "OPTIONS") return route.fallback();
+    const body = new URL(route.request().url()).searchParams.get("view") === "similar" ? { listings: [] } : { listing };
+    return route.fulfill({ contentType: "application/json", headers, body: JSON.stringify(body) });
+  });
   await context.route(`${imageOrigin}/**`, async route => {
     const match = new URL(route.request().url()).pathname.match(/\/test-gallery\/[^/]+\/(\d+)\/(thumbnail|display|original)\.png$/);
     assert.ok(match, "Every image request must use an explicit local fixture");

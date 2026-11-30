@@ -2,7 +2,7 @@ import { ListingCardRecoveryProvider } from "../../ui/listing-card-recovery";
 import { useActionMutation as useMutation } from "../../ui/action-mutation";
 import { useFeedback } from "../../ui/feedback";
 import { createThemedStyles, useTheme } from "../../ui/theme-context";
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { FlatList, I18nManager, Linking, Modal, Pressable, Share, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocalSearchParams, router } from "expo-router";
@@ -15,6 +15,7 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { useVisibleQuery as useQuery } from "../../core/visible-query";
 import * as Crypto from "expo-crypto";
+import * as Clipboard from "expo-clipboard";
 import { api, assetUrl, getApiBaseUrl } from "../../core/api";
 import { useAuth } from "../../core/auth";
 import { useBootstrap } from "../../core/bootstrap";
@@ -27,6 +28,7 @@ import {
   formatAttributeValue,
 } from "../../core/presentation";
 import type { Listing, ListingImage } from "../../core/types";
+import { marketplaceCategoryUsesCondition } from "../../core/listing-condition";
 import {
   AppText,
   Button,
@@ -192,16 +194,25 @@ export default function ListingScreen() {
   const [report, setReport] = useState(false);
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
+  const [copiedListingId, setCopiedListingId] = useState("");
+  useEffect(() => {
+    if (!copiedListingId) return;
+    const timer = setTimeout(() => setCopiedListingId(""), 1500);
+    return () => clearTimeout(timer);
+  }, [copiedListingId]);
+  const copyListingNumber = async (id: string) => {
+    try {
+      if (!(await Clipboard.setStringAsync(id))) throw new Error("Clipboard write failed.");
+      setCopiedListingId(id);
+    } catch {
+      feedback.error(undefined, "تعذّر نسخ رقم الإعلان.");
+    }
+  };
   const followScope = `${user?.id || "guest"}:${listingId}`;
   const currentFollowScope = useRef(followScope);
   useLayoutEffect(() => {
     currentFollowScope.current = followScope;
   }, [followScope]);
-  const [followNotice, setFollowNotice] = useState<{
-    scope: string;
-    text: string;
-    failed?: boolean;
-  } | null>(null);
   const path = `/api/marketplace/listings/${encodeURIComponent(listingId || "")}`;
   const [visitId] = useState(() => Crypto.randomUUID());
   const listing = useQuery({
@@ -256,21 +267,14 @@ export default function ListingScreen() {
       void qc.invalidateQueries({
         queryKey: ["account", input.userId, "follows"],
       });
-      setFollowNotice({
-        scope,
-        text: result.isFollowing
-          ? "سيصلك تنبيه عند نشر إعلان مشابه بدرجة قوية."
-          : "تم إيقاف متابعة الإعلانات المشابهة.",
-      });
+      feedback.success(result.isFollowing
+        ? "سيصلك تنبيه عند نشر إعلان مشابه بدرجة قوية."
+        : "تم إيقاف متابعة الإعلانات المشابهة.");
     },
     onError: (_error, input) => {
       const scope = `${input.userId}:${input.listingId}`;
       if (scope !== currentFollowScope.current) return;
-      setFollowNotice({
-        scope,
-        failed: true,
-        text: "تعذر تحديث متابعة الإعلانات المشابهة الآن.",
-      });
+      feedback.error(undefined, "تعذر تحديث متابعة الإعلانات المشابهة الآن.");
       // A disconnected response may still have changed the server state.
       void similarFollow.refetch();
     },
@@ -448,7 +452,7 @@ export default function ListingScreen() {
               color={colors.primary}
               style={{ fontFamily: fonts.bold, fontSize: 26, lineHeight: 40 }}
             >
-              {formatPrice(item.price)}
+              {formatPrice(item.price, item.priceMode)}
             </AppText>
             <View style={s.meta}>
               <AppText variant="caption">{category}</AppText>
@@ -473,7 +477,7 @@ export default function ListingScreen() {
             <AppText style={{ lineHeight: 29 }}>
               {item.description || "لم يضف المعلن وصفًا."}
             </AppText>
-            {item.condition ? (
+            {item.condition && marketplaceCategoryUsesCondition(item.category, item.attributes?.marketplaceCategoryOption) ? (
               <View style={s.attribute}>
                 <AppText variant="caption">الحالة</AppText>
                 <AppText variant="label">
@@ -606,19 +610,9 @@ export default function ListingScreen() {
                     void similarFollow.refetch();
                     return;
                   }
-                  setFollowNotice(null);
                   follow.mutate({ userId: user!.id, listingId });
                 })}
               />
-              {followNotice?.scope === followScope ? (
-                <AppText
-                  variant="caption"
-                  accessibilityLiveRegion="polite"
-                  color={followNotice.failed ? colors.danger : colors.success}
-                >
-                  {followNotice.text}
-                </AppText>
-              ) : null}
             </View>
           ) : null}
           <Button
@@ -627,9 +621,19 @@ export default function ListingScreen() {
             icon="flag-outline"
             onPress={() => requireUser(() => setReport(true))}
           />
-          <AppText variant="caption" style={{ textAlign: "center" }}>
-            رقم الإعلان: {item.id}
-          </AppText>
+          <View style={s.listingNumber}>
+            <AppText variant="caption" selectable style={s.listingNumberText}>
+              رقم الإعلان: {item.id}
+            </AppText>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="نسخ رقم الإعلان"
+              onPress={() => void copyListingNumber(item.id)}
+              style={({ pressed }) => [s.copyButton, pressed && s.copyButtonPressed]}
+            >
+              <Icon name={copiedListingId === item.id ? "checkmark" : "copy-outline"} size={18} color={colors.primary} />
+            </Pressable>
+          </View>
           {item.status === "published" && !!similar.data?.length ? (
             <AppText variant="heading" style={{ fontSize: 18 }}>
               إعلانات مشابهة
@@ -752,6 +756,10 @@ const useStyles = createThemedStyles((colors) => StyleSheet.create({
     borderRadius: 10,
   },
   content: { padding: 20, gap: 20 },
+  listingNumber: { flexDirection: "row-reverse", alignItems: "center", justifyContent: "center", gap: 8 },
+  listingNumberText: { flexShrink: 1, textAlign: "center" },
+  copyButton: { width: 44, height: 44, borderRadius: 8, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, alignItems: "center", justifyContent: "center" },
+  copyButtonPressed: { backgroundColor: colors.primarySoft },
   similarRow: { paddingHorizontal: 20, paddingBottom: 12 },
   similarNotice: { paddingHorizontal: 20, paddingBottom: 12, gap: 8 },
   meta: { flexDirection: "row-reverse", flexWrap: "wrap", gap: 12 },

@@ -3,7 +3,8 @@ import { useActionMutation as useMutation } from "../../ui/action-mutation";
 import { useFeedback } from "../../ui/feedback";
 import { createThemedStyles, useTheme } from "../../ui/theme-context";
 import React, { useState } from "react";
-import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { SilentRefreshControl } from "../../ui/silent-refresh-control";
 import { router } from "expo-router";
 import { useVisibleQuery as useQuery } from "../../core/visible-query";
 import { api } from "../../core/api";
@@ -133,7 +134,7 @@ export function SellerScreen({ sellerId }: { sellerId: string }) {
         <ScrollView
           contentContainerStyle={styles.content}
           refreshControl={
-            <RefreshControl
+            <SilentRefreshControl
               refreshing={query.isRefetching}
               onRefresh={() => {
                 void query.refetch();
@@ -142,9 +143,6 @@ export function SellerScreen({ sellerId }: { sellerId: string }) {
                   void rating.refetch();
                 }
               }}
-              tintColor={palette.primary}
-              colors={[palette.primary]}
-              progressBackgroundColor={palette.surface}
             />
           }
         >

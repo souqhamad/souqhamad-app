@@ -2,7 +2,8 @@ import { ListingCardRecoveryProvider } from "../../ui/listing-card-recovery";
 import { useActionMutation as useMutation } from "../../ui/action-mutation";
 import { useFeedback } from "../../ui/feedback";
 import React from "react";
-import { FlatList, RefreshControl, View } from "react-native";
+import { FlatList, View } from "react-native";
+import { SilentRefreshControl } from "../../ui/silent-refresh-control";
 import { router } from "expo-router";
 import { useVisibleInfiniteQuery as useInfiniteQuery } from "../../core/visible-query";
 import { api } from "../../core/api";
@@ -22,8 +23,6 @@ import {
   confirmAction,
   ErrorState,
   GuestState,
-  useAccountPalette,
-
   useAccountStyles,
 } from "../account/shared";
 
@@ -34,7 +33,6 @@ type FavoritesPage = {
 
 export function FavoritesScreen() {
   const feedback = useFeedback();
-  const palette = useAccountPalette();
   const styles = useAccountStyles();
   const { user, status } = useAuth();
   const query = useInfiniteQuery({
@@ -74,12 +72,9 @@ export function FavoritesScreen() {
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.listContent}
           refreshControl={
-            <RefreshControl
+            <SilentRefreshControl
               refreshing={query.isRefetching}
               onRefresh={() => void query.refetch()}
-              tintColor={palette.primary}
-              colors={[palette.primary]}
-              progressBackgroundColor={palette.surface}
             />
           }
           renderItem={({ item }) => (
