@@ -34,7 +34,7 @@ function appConfig(environment) {
   return module.exports.default({ config: {} });
 }
 
-test("non-Codemagic Expo configuration starts above recorded store code 515", () => {
+test("non-Codemagic Expo configuration starts above recorded store code 523", () => {
   for (const environment of [
     {},
     { APP_VARIANT: "production" },
@@ -42,8 +42,8 @@ test("non-Codemagic Expo configuration starts above recorded store code 515", ()
     { CM_BUILD_ID: "", PROJECT_BUILD_NUMBER: "40" },
   ]) {
     const config = appConfig(environment);
-    assert.equal(config.android.versionCode, 516);
-    assert.equal(config.ios.buildNumber, "516");
+    assert.equal(config.android.versionCode, 524);
+    assert.equal(config.ios.buildNumber, "524");
     assert.equal(config.version, require("../package.json").version);
   }
 });
@@ -61,10 +61,10 @@ test("successive Codemagic project builds produce newer Android and iOS packages
     PROJECT_BUILD_NUMBER: "41",
     BUILD_NUMBER: "2",
   });
-  assert.equal(previous.android.versionCode, 555);
-  assert.equal(previous.ios.buildNumber, "555");
-  assert.equal(next.android.versionCode, 556);
-  assert.equal(next.ios.buildNumber, "556");
+  assert.equal(previous.android.versionCode, 563);
+  assert.equal(previous.ios.buildNumber, "563");
+  assert.equal(next.android.versionCode, 564);
+  assert.equal(next.ios.buildNumber, "564");
   assert.equal(next.android.package, "com.souqhamad.app");
   assert.equal(next.ios.bundleIdentifier, "com.souqhamad.app");
 });
@@ -95,15 +95,15 @@ test("the new release remains above the previous build formula for a continuing 
       CM_BUILD_ID: "next-release-build", PROJECT_BUILD_NUMBER: String(counter + 1),
     });
     assert.ok(nextBuild > previousBuild);
-    assert.equal(nextBuild, 515 + counter + 1);
+    assert.equal(nextBuild, 523 + counter + 1);
   }
 });
 
-test("a reset Codemagic counter still starts above recorded store code 515", () => {
+test("a reset Codemagic counter still starts above recorded store code 523", () => {
   const minimumBuild = buildNumbers.resolveNativeBuildNumber({
     CM_BUILD_ID: "reset-project-build", PROJECT_BUILD_NUMBER: "1",
   });
-  assert.equal(minimumBuild, 516);
+  assert.equal(minimumBuild, 524);
 });
 
 test("Codemagic rejects missing or malformed counters instead of reusing a store build", () => {
@@ -130,11 +130,11 @@ test("Android's maximum version code is respected without rounding oversized inp
   assert.equal(
     buildNumbers.resolveNativeBuildNumber({
       CM_BUILD_ID: "codemagic-build",
-      PROJECT_BUILD_NUMBER: "2099999485",
+      PROJECT_BUILD_NUMBER: "2099999477",
     }),
     2_100_000_000,
   );
-  for (const counter of ["2099999486", "9007199254740993"]) {
+  for (const counter of ["2099999478", "9007199254740993"]) {
     assert.throws(
       () => buildNumbers.resolveNativeBuildNumber({ CM_BUILD_ID: "codemagic-build", PROJECT_BUILD_NUMBER: counter }),
       /versionCode limit/,
@@ -153,25 +153,25 @@ test("Codemagic preflight requires its build context and prints a fresh minimum 
   });
   assert.equal(valid.status, 0, valid.stderr);
   assert.deepEqual(JSON.parse(valid.stdout), {
-    version: require("../package.json").version, androidVersionCode: 516, iosBuildNumber: "516",
+    version: require("../package.json").version, androidVersionCode: 524, iosBuildNumber: "524",
   });
 });
 
-test("Codemagic refuses a generated Android project that still contains store build 515", () => {
+test("Codemagic refuses a generated Android project that still contains store build 523", () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "souq-release-version-"));
   const gradle = path.join(directory, "generated-build.gradle");
   const script = path.resolve(__dirname, "../scripts/native-build-number.cjs");
   const version = require("../package.json").version;
   const options = { env: { ...process.env, CM_BUILD_ID: "release-build", PROJECT_BUILD_NUMBER: "1" }, encoding: "utf8" };
   try {
-    fs.writeFileSync(gradle, `versionCode 515\nversionName "${version}"\n`);
+    fs.writeFileSync(gradle, `versionCode 523\nversionName "${version}"\n`);
     const stale = spawnSync(process.execPath, [script, "--codemagic", "--android-gradle", gradle], options);
     assert.equal(stale.status, 1);
-    assert.match(stale.stderr, /found .*\(515\)/);
-    fs.writeFileSync(gradle, `versionCode 516\nversionName "${version}"\n`);
+    assert.match(stale.stderr, /found .*\(523\)/);
+    fs.writeFileSync(gradle, `versionCode 524\nversionName "${version}"\n`);
     const fresh = spawnSync(process.execPath, [script, "--codemagic", "--android-gradle", gradle], options);
     assert.equal(fresh.status, 0, fresh.stderr);
-    assert.equal(JSON.parse(fresh.stdout).androidVersionCode, 516);
+    assert.equal(JSON.parse(fresh.stdout).androidVersionCode, 524);
   } finally {
     const resolvedDirectory = fs.realpathSync(directory);
     assert.equal(path.dirname(resolvedDirectory), fs.realpathSync(os.tmpdir()));

@@ -1,9 +1,9 @@
-const LAST_KNOWN_PLAY_VERSION_CODE = 515;
+const LAST_KNOWN_PLAY_VERSION_CODE = 523;
 const MAX_ANDROID_VERSION_CODE = 2_100_000_000;
 
 /**
  * Codemagic's project counter spans workflows, unlike BUILD_NUMBER.
- * Start above the highest store code recorded for release 1.0.58, even
+ * Start above the production store code confirmed for release 1.0.58, even
  * when the Codemagic project and its counter are recreated. Check the floor
  * against all Play tracks before resetting the counter again.
  * @param {Record<string, string | undefined>} environment
