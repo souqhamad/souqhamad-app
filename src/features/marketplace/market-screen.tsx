@@ -43,7 +43,6 @@ import { retainedCategoryRows } from "./toolbar-motion";
 import { MarketFeed } from "./market-feed";
 import { MarketToolbarTools } from "./market-toolbar-tools";
 import { MarketHeaderMessage } from "./market-header-message";
-import { NavigationBlurContent } from "../navigation/scene-blur";
 
 type Choice = { id: string; label: string };
 const CATEGORY_ROW_HEIGHT = 40;
@@ -329,7 +328,7 @@ export default function MarketScreen() {
       </GestureDetector>
       <View testID="market-toolbar-top-edge" pointerEvents="none" style={s.toolbarTopEdge}><View style={s.toolbarTopSurface} /></View>
       </View>
-      <NavigationBlurContent><MarketFeed
+      <MarketFeed
         feedRef={feed}
         items={items}
         leadingSpace={toolbar.leadingSpace}
@@ -353,7 +352,7 @@ export default function MarketScreen() {
         isFetchingNextPage={listings.isFetchingNextPage}
         isFetchNextPageError={listings.isFetchNextPageError || failedPageScope === feedScope}
         hasNextPage={listings.hasNextPage}
-      /></NavigationBlurContent>
+      />
     </View>
     </View>
     <MarketFilterSheet visible={filterOpen} filters={filters} categories={categories} cities={cities} onApply={next => { setFilters(next); setRowStart(next.carModel || next.categoryOption ? 2 : next.category ? 1 : 0); setFilterOpen(false); }} onClose={() => setFilterOpen(false)} />

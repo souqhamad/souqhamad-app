@@ -27,9 +27,11 @@ function harness({ read = async () => "system", write = async () => {}, platform
   const effects = [];
   const nativeAppearance = [];
   let cursor = 0;
+  let contextValue;
   const theme = load(path.resolve(__dirname, "../src/ui/theme.ts"), {});
   const react = {
     createContext: () => ({ Provider: "Provider" }),
+    useContext: () => contextValue,
     useState(initial) {
       const index = cursor++;
       if (!(index in slots)) slots[index] = typeof initial === "function" ? initial() : initial;
@@ -57,11 +59,40 @@ function harness({ read = async () => "system", write = async () => {}, platform
   });
   return {
     nativeAppearance,
-    render() { cursor = 0; const tree = mod.AppThemeProvider({ children: null }); return tree.props.value; },
+    createThemedStyles: mod.createThemedStyles,
+    render() {
+      cursor = 0;
+      const tree = mod.AppThemeProvider({ children: null });
+      contextValue = tree.props.value;
+      return contextValue;
+    },
     flush() { for (const effect of effects.splice(0)) effect(); },
   };
 }
 const settle = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
+
+test("themed style consumers share one stylesheet per palette and switch colors correctly", () => {
+  const app = harness();
+  const initial = app.render();
+  let builds = 0;
+  const useStyles = app.createThemedStyles(colors => {
+    builds++;
+    return { text: { color: colors.text } };
+  });
+  const light = useStyles();
+  assert.strictEqual(useStyles(), light);
+  assert.equal(builds, 1);
+  initial.setPreference("dark");
+  const theme = app.render();
+  const dark = useStyles();
+  assert.equal(dark.text.color, theme.colors.text);
+  assert.notEqual(dark.text.color, light.text.color);
+  assert.strictEqual(useStyles(), dark);
+  theme.setPreference("light");
+  app.render();
+  assert.strictEqual(useStyles(), light);
+  assert.equal(builds, 2);
+});
 
 test("late appearance hydration cannot replace a choice already made", async () => {
   const pending = deferred();

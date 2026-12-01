@@ -12,6 +12,7 @@ export function createConversationBottomAnchor(scope: string, now: () => number 
   let dragging = false;
   let momentum = false;
   let intentUntil = -Infinity;
+  const canFollow = () => following && !dragging && !momentum;
 
   const observe = (metrics: ScrollMetrics) => {
     const height = metrics.layoutMeasurement.height;
@@ -29,11 +30,11 @@ export function createConversationBottomAnchor(scope: string, now: () => number 
     shouldFollow: () => following,
     measureViewport(height: number) {
       if (Number.isFinite(height) && height > 0) viewportHeight = height;
-      return following;
+      return canFollow();
     },
     measureContent(height: number) {
       if (Number.isFinite(height) && height >= 0) contentHeight = height;
-      return following;
+      return canFollow();
     },
     observe,
     beginDrag(metrics: ScrollMetrics) { dragging = true; observe(metrics); },

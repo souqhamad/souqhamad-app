@@ -5,67 +5,60 @@ const vm = require('node:vm');
 const test = require('node:test');
 const ts = require('typescript');
 
-const filename = path.resolve(__dirname, '../src/features/navigation/scene-blur.tsx');
-const code = ts.transpileModule(fs.readFileSync(filename, 'utf8'), { compilerOptions: {
-  jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022,
-} }).outputText;
-
-function load() {
-  const context = { current: null, Provider: 'Provider' };
+function load(file, imports) {
+  const code = ts.transpileModule(fs.readFileSync(path.resolve(__dirname, '../src', file), 'utf8'), {
+    compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
   const jsx = (type, props) => ({ type, props });
-  const imports = {
-    react: { createContext: () => context, useContext: value => value.current },
-    'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
-    'react-native': { View: 'View', StyleSheet: { create: value => value } },
-    'expo-blur': { BlurTargetView: 'BlurTarget' },
-    '../../ui/theme-context': { useTheme: () => ({ colors: { background: 'current-theme' } }) },
-  };
+  const modules = { ...imports, 'react/jsx-runtime': { jsx, jsxs: jsx } };
   const module = { exports: {} };
   vm.runInNewContext(code, { module, exports: module.exports, require: name => {
-    assert.ok(Object.hasOwn(imports, name), `Unexpected rendering dependency: ${name}`);
-    return imports[name];
+    assert.ok(Object.hasOwn(modules, name), `Unexpected rendering dependency: ${name}`);
+    return modules[name];
   } });
-  return { ...module.exports, context };
+  return module.exports;
 }
 
-test('home fixed controls are outside its single feed blur target without losing their viewport', () => {
-  const { NavigationScene, NavigationBlurContent, context } = load();
-  const target = { current: null }, content = { header: 'fixed', toolbar: 'floating', feed: 'cards' };
-  const scene = NavigationScene({ target, contentTarget: true, children: content });
-  assert.equal(scene.props.children.type, 'View');
-  assert.equal(scene.props.children.props.style.flex, 1);
-  assert.equal(scene.props.children.props.children, content);
-  context.current = scene.props.value;
-  const feed = NavigationBlurContent({ children: content.feed });
-  assert.equal(feed.type, 'BlurTarget');
-  assert.equal(feed.props.ref, target, 'The existing bottom navigation target must point to the feed');
-  assert.equal(feed.props.style.flex, 1);
-  const background = feed.props.children;
-  assert.equal(background.type, 'View', 'The blur snapshot records child drawing, so its theme background must be a child');
-  assert.equal(background.props.children, content.feed);
-  assert.equal(background.props.style[0].flex, 1);
-  assert.equal(background.props.style[1].backgroundColor, 'current-theme', 'Transparent feed gaps must keep their theme color in the glass');
+function renderTab(platform, name) {
+  const native = { View: 'View', Platform: { OS: platform }, StyleSheet: { create: value => value } };
+  const sceneModule = load('features/navigation/scene-blur.tsx', {
+    'react-native': native,
+    'expo-blur': { BlurTargetView: 'BlurTarget' },
+  });
+  const { default: TabLayout } = load('app/(tabs)/_layout.tsx', {
+    'expo-router': { Tabs: { Screen: 'Screen' }, usePathname: () => '/' },
+    react: { createRef: () => ({ current: null }), useState: initial => [initial()] },
+    'react-native': native,
+    '../../features/navigation/bottom-navigation': { BottomNavigation: 'BottomNavigation' },
+    '../../features/navigation/hamad-bubble': { HamadBubble: 'HamadBubble' },
+    '../../features/navigation/scene-blur': sceneModule,
+    '../../ui/theme-context': { useTheme: () => ({ colors: { background: 'current-theme' } }) },
+  });
+  const tabs = TabLayout().props.children[0];
+  const route = { name };
+  const scene = tabs.props.screenLayout({ route, children: 'tab content' });
+  const bar = tabs.props.tabBar({ state: { index: 0, routes: [route] } });
+  return { scene: scene.type(scene.props), target: scene.props.target, barTarget: bar.props.blurTarget };
+}
+
+test('every Android tab keeps its flex viewport with no live blur target', () => {
+  for (const route of ['index', 'listings', 'messages', 'favorites', 'account']) {
+    const { scene, target, barTarget } = renderTab('android', route);
+    assert.equal(target, null);
+    assert.equal(barTarget, null);
+    assert.equal(scene.type, 'View');
+    assert.equal(scene.props.style.flex, 1);
+    assert.equal(scene.props.children, 'tab content');
+  }
 });
 
-test('other tabs retain their own whole-scene target and clear the home override', () => {
-  const { NavigationScene, NavigationBlurContent, context } = load();
-  const home = { current: 'home' }, messages = { current: 'messages' };
-  context.current = NavigationScene({ target: home, contentTarget: true, children: 'home' }).props.value;
-  const scene = NavigationScene({ target: messages, children: 'messages' });
-  assert.equal(scene.props.children.type, 'BlurTarget');
-  assert.equal(scene.props.children.props.ref, messages);
-  assert.equal(scene.props.children.props.children, 'messages');
-  context.current = scene.props.value;
-  const nested = NavigationBlurContent({ children: 'other content' });
-  assert.equal(nested.type, 'Fragment', 'Another tab must never reuse the home target or add a native viewport');
-  assert.equal(nested.props.children, 'other content');
-});
-
-test('a screen outside tab navigation keeps its original content without adding a native viewport', () => {
-  const { NavigationBlurContent } = load();
-  const child = { type: 'feed' };
-  const rendered = NavigationBlurContent({ children: child });
-  assert.equal(rendered.type, 'Fragment');
-  assert.equal(rendered.props.children, child);
-  assert.equal(rendered.props.style, undefined);
+test('iOS and web tabs still keep their own whole-scene blur target', () => {
+  for (const [platform, route] of [['ios', 'messages'], ['ios', 'index'], ['web', 'index']]) {
+    const { scene, target, barTarget } = renderTab(platform, route);
+    assert.ok(target);
+    assert.equal(barTarget, target);
+    assert.equal(scene.type, 'BlurTarget');
+    assert.equal(scene.props.ref, target);
+    assert.equal(scene.props.children, 'tab content');
+  }
 });

@@ -37,6 +37,7 @@ function harness(listingEntry = false) {
     aiConsentHeader: 'x-souq-hamad-ai-consent',
     feedback: { warning: () => {} }, creationRef: { current: false }, setCreation: value => { creation = value; },
     setText: value => { text = value; }, setAttachments: value => { assets = value; },
+    bottomAnchor: { followLatest: () => {} },
     sendMessage: async (...args) => { calls.push(args); },
     listingEntry, isCreationChoiceMessage: message => message.metadata?.creationChoice === true,
     selectAssistantContext: messages => messages, retained: { current: { source: null, files: [] } },

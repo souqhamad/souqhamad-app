@@ -43,13 +43,14 @@ export function useListingPhotoCache() {
   return Platform.OS === "web" ? null : cache;
 }
 
-export function NativeGalleryPreview({ url, attempt, contentFit, accessibilityLabel, priority = 0, onLoaded, onError, onStalled, fallback = null }: {
+export function NativeGalleryPreview({ url, attempt, contentFit, accessibilityLabel, priority = 0, onLoaded, onError, onStalled, fallback = null, hidden = false }: {
   url: string;
   attempt: number;
   priority?: number;
   contentFit: "contain" | "cover";
   accessibilityLabel?: string;
   fallback?: ReactNode;
+  hidden?: boolean;
   onLoaded: (size: { width: number; height: number }) => void;
   onError: () => void;
   onStalled: () => void;
@@ -75,7 +76,7 @@ export function NativeGalleryPreview({ url, attempt, contentFit, accessibilityLa
   return state.resource ? <Image
     key={`${url}-${attempt}`}
     source={state.resource}
-    accessibilityLabel={accessibilityLabel}
+    accessibilityLabel={hidden ? undefined : accessibilityLabel}
     contentFit={contentFit}
     transition={0}
     onDisplay={() => {
@@ -88,6 +89,8 @@ export function NativeGalleryPreview({ url, attempt, contentFit, accessibilityLa
         callbacks.current.onError();
       }
     }}
-    style={StyleSheet.absoluteFill}
+    style={[StyleSheet.absoluteFill, hidden && styles.hidden]}
   /> : state.status === "error" || state.status === "stalled" ? fallback : null;
 }
+
+const styles = StyleSheet.create({ hidden: { opacity: 0 } });

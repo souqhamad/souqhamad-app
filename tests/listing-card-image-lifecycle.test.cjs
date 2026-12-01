@@ -14,7 +14,7 @@ const code = ts.transpileModule(`${functions.map(node => node.getText(source)).j
   compilerOptions: { jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
 }).outputText;
 
-function mount(props) {
+function mount(props, platform = "ios") {
   let hooks = [], pending = [], cursor = 0, dirty = false, tree, mountedKey;
   let nextTimerId = 1;
   const timers = new Map();
@@ -48,7 +48,7 @@ function mount(props) {
       if (!previous || deps.some((value, i) => value !== previous.deps[i]))
         pending.push(() => { previous?.cleanup?.(); hooks[index] = { deps, cleanup: fn() }; });
     },
-    Image: "Image", StyleSheet: { absoluteFill: "fill" },
+    Image: "Image", Platform: { OS: platform }, StyleSheet: { absoluteFill: "fill" },
   });
   const render = () => {
     let passes = 0;
@@ -86,6 +86,16 @@ test("a failed thumbnail falls back to the display derivative", () => {
   assert.equal(h.image.props.source, "thumbnail");
   h.event(h.image.props.onError);
   assert.equal(h.image.props.source, "display");
+  h.unmount();
+});
+
+test("Android card images draw the resolved source without a crossfade", () => {
+  const h = mount({ sources: ["thumbnail", "display"], fallback: "placeholder" }, "android");
+  assert.equal(h.image.props.transition, 0);
+  assert.equal(h.image.props.cachePolicy, "memory-disk");
+  h.event(h.image.props.onError);
+  assert.equal(h.image.props.source, "display");
+  assert.equal(h.image.props.transition, 0);
   h.unmount();
 });
 

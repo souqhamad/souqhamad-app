@@ -5,10 +5,13 @@ import { getListingPhotoWindow } from "./listing-photo-window";
 export function useListingPhotoWindow(count: number, scope: string) {
   const layout = useRef({ top: null as number | null, scrollY: 0, height: 0 });
   const [range, setRange] = useState(() => getListingPhotoWindow(count, null, 0, 0));
+  const lastRange = useRef(range);
   const update = useCallback(() => {
     const { top, scrollY, height } = layout.current;
     const next = getListingPhotoWindow(count, top, scrollY, height);
-    setRange(previous => previous.first === next.first && previous.last === next.last ? previous : next);
+    if (lastRange.current.first === next.first && lastRange.current.last === next.last) return;
+    lastRange.current = next;
+    setRange(next);
   }, [count]);
   useLayoutEffect(() => {
     layout.current = { top: null, scrollY: 0, height: 0 };

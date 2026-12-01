@@ -1,7 +1,7 @@
 import { SystemAlert as Alert, useFeedback } from "../../ui/feedback";
 import { createThemedStyles, useTheme } from "../../ui/theme-context";
 import React, { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
-import { AppState, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { AppState, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { ChatKeyboardLayout } from "../../ui/chat-keyboard-layout";
 import { router } from "expo-router";
 import * as Crypto from "expo-crypto";
@@ -14,6 +14,7 @@ import { userMessage } from "../../core/errors";
 import { AppText, Button, Card, EmptyState, Field, Icon, LoadingState, PageHeader, Screen } from "../../ui";
 import { clearAssistantHistory, readAssistantHistory, writeAssistantHistory } from "./history";
 import { selectAssistantContext } from "./context";
+import { createConversationBottomAnchor } from "../conversations/bottom-anchor";
 
 export function AssistantScreen() {
   const { user, status } = useAuth();
@@ -49,6 +50,7 @@ function Conversation({ ownerId }: { ownerId: string }) {
   const mounted = useRef(true);
   const sendPending = useRef(false);
   const list = useRef<ComponentRef<typeof ScrollView>>(null);
+  const bottomAnchor = useMemo(() => createConversationBottomAnchor(ownerId), [ownerId]);
 
   const transport = useMemo(
     () =>
@@ -89,6 +91,7 @@ function Conversation({ ownerId }: { ownerId: string }) {
   const { messages, sendMessage, status, error, setMessages, stop } = useChat({
     id: `hamad-native:${ownerId}`,
     transport,
+    throttle: 50,
   });
   const busy = status === "submitted" || status === "streaming";
 
@@ -130,6 +133,7 @@ function Conversation({ ownerId }: { ownerId: string }) {
     sendPending.current = true;
     try {
       if (!(await aiConsent.request()) || !mounted.current || getSessionToken() !== tokenAtMount.current) return;
+      bottomAnchor.followLatest();
       setText("");
       await sendMessage({ text: message }, { headers: { [aiConsentHeader]: aiConsent.version } });
     } finally {
@@ -165,8 +169,29 @@ function Conversation({ ownerId }: { ownerId: string }) {
           automaticallyAdjustContentInsets={false}
           automaticallyAdjustKeyboardInsets={false}
           contentInsetAdjustmentBehavior="never"
-          onLayout={() => list.current?.scrollToEnd({ animated: false })}
-          onContentSizeChange={() => list.current?.scrollToEnd({ animated: true })}
+          {...(Platform.OS === "web" ? {
+            onWheel: () => bottomAnchor.noteUserIntent(),
+            onTouchMove: () => bottomAnchor.noteUserIntent(),
+            onKeyDown: (event: unknown) => {
+              const key = event && typeof event === "object" && "key" in event ? event.key : null;
+              if (typeof key === "string" && ["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(key))
+                bottomAnchor.noteUserIntent();
+            },
+          } : {})}
+          onLayout={event => {
+            if (bottomAnchor.measureViewport(event.nativeEvent.layout.height))
+              list.current?.scrollToEnd({ animated: false });
+          }}
+          onContentSizeChange={(_width, height) => {
+            if (bottomAnchor.measureContent(height))
+              list.current?.scrollToEnd({ animated: false });
+          }}
+          onScroll={event => bottomAnchor.observe(event.nativeEvent)}
+          onScrollBeginDrag={event => bottomAnchor.beginDrag(event.nativeEvent)}
+          onScrollEndDrag={event => bottomAnchor.endDrag(event.nativeEvent)}
+          onMomentumScrollBegin={() => bottomAnchor.beginMomentum()}
+          onMomentumScrollEnd={event => bottomAnchor.endMomentum(event.nativeEvent)}
+          scrollEventThrottle={100}
         >
           {!ready ? <LoadingState /> : !messages.length ? (
             <View style={s.hero}>

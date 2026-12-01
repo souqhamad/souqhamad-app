@@ -72,7 +72,7 @@ function ListingCardImageContent({ sources, fallback, accessibilityLabel }: List
     style={StyleSheet.absoluteFill}
     contentFit="cover"
     cachePolicy="memory-disk"
-    transition={180}
+    transition={Platform.OS === "android" ? 0 : 180}
     onDisplay={() => {
       if (mounted.current && currentImageKey.current === imageKey) displayedKey.current = imageKey;
     }}

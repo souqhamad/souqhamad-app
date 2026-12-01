@@ -40,6 +40,19 @@ test("explicit reading position survives new messages and keyboard/window layout
   assert.equal(anchor.shouldFollow(), false);
 });
 
+test("even near the bottom, content growth cannot interrupt a drag or fling", () => {
+  const anchor = createConversationBottomAnchor("thread", () => 1000);
+  anchor.measureViewport(635);
+  anchor.measureContent(2300);
+  anchor.beginDrag(metrics(1665));
+  assert.equal(anchor.measureContent(2340), false);
+  anchor.endDrag(metrics(1670, 2340));
+  anchor.beginMomentum();
+  assert.equal(anchor.measureContent(2380), false);
+  anchor.endMomentum(metrics(1745, 2380));
+  assert.equal(anchor.measureContent(2420), true);
+});
+
 test("momentum reaches the bottom and re-enables following without false layout input", () => {
   const anchor = createConversationBottomAnchor("thread", () => 1000);
   anchor.measureViewport(635);

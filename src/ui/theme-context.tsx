@@ -63,8 +63,14 @@ export function useTheme() {
   return value;
 }
 export function createThemedStyles<T>(factory: (colors: ThemeColors) => T) {
+  // A stylesheet depends on the palette, so every mounted consumer can share it.
+  const stylesByPalette = new WeakMap<ThemeColors, T>();
   return function useThemedStyles() {
     const { colors } = useTheme();
-    return useMemo(() => factory(colors), [colors]);
+    const cached = stylesByPalette.get(colors);
+    if (cached !== undefined) return cached;
+    const styles = factory(colors);
+    stylesByPalette.set(colors, styles);
+    return styles;
   };
 }

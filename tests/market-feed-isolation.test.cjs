@@ -83,11 +83,12 @@ test("the actual marketplace feed isolates toolbar renders while retaining feed 
     function ActivityIndicator(props) {
       return React.createElement("span", { "aria-label": props.accessibilityLabel || "loading", role: "status" });
     }
-    function ListingCard({ listing, thumbnailOnly, imageVisible }) {
+    function ListingCard({ listing, thumbnailOnly, imageVisible, pressFeedback, showShadow }) {
       counts.cards++;
       React.useEffect(() => { counts.cardMounts++; }, []);
       return React.createElement("article", { "data-listing": listing.id, "data-thumbnail-only": thumbnailOnly,
-        "data-image-visible": imageVisible, style: { height: 90 } }, listing.title);
+        "data-image-visible": imageVisible, "data-press-feedback": pressFeedback, "data-show-shadow": showShadow,
+        style: { height: 90 } }, listing.title);
     }
     function Button({ title, onPress }) { return React.createElement("button", { onClick: onPress }, title); }
     function EmptyState({ title, action }) { return React.createElement("div", null, title, action); }
@@ -180,6 +181,7 @@ test("the actual marketplace feed isolates toolbar renders while retaining feed 
     globalThis.__feedHarness = {
       counts, actions, props,
       thumbnailRequests, cancelledImages,
+      setPlatform(os) { native.Platform.OS = os; },
       showCards(ids) { dom.flushSync(() => globalThis.__lastFeedProps.onViewableItemsChanged({
         viewableItems: props.items.filter(item => ids.includes(item.id)).map(item => ({ item, isViewable: true })),
       })); },
@@ -275,21 +277,42 @@ test("the actual marketplace feed isolates toolbar renders while retaining feed 
       h.update({ items: listings });
       const read = id => document.querySelector(`[data-listing="${id}"]`).dataset;
       const before = { requests: [...h.thumbnailRequests], hidden: read("first").imageVisible };
+      const firstUpdate = { feed: h.counts.feed, cards: h.counts.cards };
       h.showCards(["first"]);
-      const first = { visible: read("first").imageVisible, thumbnailOnly: read("first").thumbnailOnly };
+      const first = { visible: read("first").imageVisible, thumbnailOnly: read("first").thumbnailOnly,
+        feedRenders: h.counts.feed - firstUpdate.feed, cardRenders: h.counts.cards - firstUpdate.cards };
+      const secondUpdate = { feed: h.counts.feed, cards: h.counts.cards };
       h.showCards(["second", "third"]);
-      const passed = { visible: read("first").imageVisible, title: document.querySelector('[data-listing="first"]').textContent };
+      const passed = { visible: read("first").imageVisible, title: document.querySelector('[data-listing="first"]').textContent,
+        feedRenders: h.counts.feed - secondUpdate.feed, cardRenders: h.counts.cards - secondUpdate.cards };
       const requested = [...h.thumbnailRequests];
       const pendingBeforeRemoval = [...h.cancelledImages];
       h.update({ items: listings.slice(1) });
       return { before, first, passed, requested, pendingBeforeRemoval, cancelled: [...h.cancelledImages] };
     });
     assert.deepEqual(result.before, { requests: [], hidden: "false" });
-    assert.deepEqual(result.first, { visible: "true", thumbnailOnly: "true" });
-    assert.deepEqual(result.passed, { visible: "false", title: "First card" });
+    assert.deepEqual(result.first, { visible: "true", thumbnailOnly: "true", feedRenders: 0, cardRenders: 1 });
+    assert.deepEqual(result.passed, { visible: "false", title: "First card", feedRenders: 0, cardRenders: 3 });
     assert.deepEqual(result.requested, ["first-thumbnail.webp", "second-thumbnail.webp"]);
     assert.deepEqual(result.pendingBeforeRemoval, []);
     assert.deepEqual(result.cancelled, ["first-thumbnail.webp"]);
+  });
+
+  await t.test("Android feed clips offscreen rows and keeps visible cards stable on touch", async () => {
+    const result = await page.evaluate(() => {
+      const h = globalThis.__feedHarness;
+      const card = document.querySelector('[data-listing="second"]');
+      const appearance = () => [card.dataset.pressFeedback, card.dataset.showShadow, globalThis.__lastFeedProps.removeClippedSubviews];
+      const web = appearance();
+      h.setPlatform("android");
+      h.update({ refreshing: true });
+      const android = appearance();
+      h.setPlatform("web");
+      h.update({ refreshing: false });
+      return { web, android, restored: appearance(),
+        sameCard: card === document.querySelector('[data-listing="second"]') };
+    });
+    assert.deepEqual(result, { web: ["true", "true", false], android: ["false", "false", true], restored: ["true", "true", false], sameCard: true });
   });
 
   await t.test("next-page retry and clearing empty filters retain their distinct live actions", async () => {

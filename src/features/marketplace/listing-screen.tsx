@@ -522,6 +522,7 @@ export default function ListingScreen() {
             {images.length ? images.map((photo, i) => <View key={photo.id} style={s.photoFrame}>
               {detailVisible && i >= photoWindow.range.first && i <= photoWindow.range.last ? <ProgressiveListingImage
                 key={`${photo.displayUrl}|${photo.thumbnailUrl}|${photo.originalUrl}`}
+                inlineDetail
                 previewSource={getListingImageSources(photo, assetUrl).previewSource}
                 thumbnailSource={assetUrl(photo.thumbnailUrl)}
                 contentFit="cover"

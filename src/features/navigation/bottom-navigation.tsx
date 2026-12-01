@@ -1,4 +1,4 @@
-import { useEffect, useState, type ComponentProps, type ComponentRef, type RefObject } from "react";
+import { useEffect, useState, type ComponentProps } from "react";
 import { AccessibilityInfo, Keyboard, Platform, Pressable, StyleSheet, View } from "react-native";
 import { BlurView } from "expo-blur";
 import { Tabs } from "expo-router";
@@ -8,6 +8,7 @@ import { api } from "../../core/api";
 import { useAuth } from "../../core/auth";
 import type { Conversation } from "../../core/types";
 import { AppText, Icon, createThemedStyles, useTheme, type IconName } from "../../ui";
+import type { NavigationBlurTarget } from "./scene-blur";
 
 type TabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>["tabBar"]>>[0];
 const destinations: { name: string; label: string; icon: IconName }[] = [
@@ -17,7 +18,7 @@ const destinations: { name: string; label: string; icon: IconName }[] = [
   { name: "favorites", label: "المفضلة", icon: "heart-outline" },
   { name: "account", label: "حسابي", icon: "person-outline" },
 ];
-export function BottomNavigation({ state, emitter, navigateToTab, blurTarget }: TabBarProps & { blurTarget: RefObject<ComponentRef<typeof View> | null> }) {
+export function BottomNavigation({ state, emitter, navigateToTab, blurTarget }: TabBarProps & { blurTarget: NavigationBlurTarget | null }) {
   const { colors, scheme } = useTheme();
   const s = useStyles();
   const insets = useSafeAreaInsets();
@@ -48,7 +49,7 @@ export function BottomNavigation({ state, emitter, navigateToTab, blurTarget }: 
     const listener = AccessibilityInfo.addEventListener("reduceTransparencyChanged", setReduceTransparency);
     return () => { active = false; listener.remove(); };
   }, []);
-  const canBlur = !reduceTransparency && (Platform.OS !== "android" || Number(Platform.Version) >= 31);
+  const canBlur = blurTarget !== null && !reduceTransparency && (Platform.OS !== "android" || Number(Platform.Version) >= 31);
   if (keyboard) return null;
   return <View testID="bottom-navigation" pointerEvents="box-none" style={[s.floating, {
     bottom: Math.max(insets.bottom, 8),

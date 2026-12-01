@@ -20,7 +20,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { assetUrl } from "../core/api";
 import { useBootstrap } from "../core/bootstrap";
-import { formatPrice as formatListingPrice, formatRelativeListingTime } from "../core/presentation";
+import { formatArabicNumber, formatPrice as formatListingPrice, formatRelativeListingTime } from "../core/presentation";
 import { canShowListingCardPhoto, getCardThumbnail, getListingCardImageSources, getListingCover } from "../core/listing-image-sources";
 import type { Listing } from "../core/types";
 import { fonts, radius } from "./theme";
@@ -376,7 +376,8 @@ export function ListingCard({
   onMenuPress,
   localPreviewUri,
   imageAbsenceKnown = false,
-  cacheDrawing = false,
+  pressFeedback = true,
+  showShadow = Platform.OS !== "android",
   thumbnailOnly = false,
   imageVisible = true,
 }: {
@@ -386,18 +387,23 @@ export function ListingCard({
   onMenuPress?: () => void;
   localPreviewUri?: string;
   imageAbsenceKnown?: boolean;
-  cacheDrawing?: boolean;
+  pressFeedback?: boolean;
+  showShadow?: boolean;
   thumbnailOnly?: boolean;
   imageVisible?: boolean;
 }) {
   const { colors } = useTheme();
   const s = useStyles();
   const bootstrap = useBootstrap();
+  const cardStyle = showShadow ? [s.listing, s.listingShadow] : s.listing;
   const showPhoto = imageVisible && canShowListingCardPhoto(listing);
-  const image = getListingCover(listing);
-  const thumbnail = thumbnailOnly ? getCardThumbnail(image, assetUrl) : undefined;
-  const imageSources = thumbnailOnly ? (thumbnail ? [thumbnail] : []) : getListingCardImageSources(image, assetUrl);
-  if (localPreviewUri && /^(file:|content:|blob:|data:image\/)/i.test(localPreviewUri)) imageSources.unshift(localPreviewUri);
+  const image = showPhoto ? getListingCover(listing) : undefined;
+  const thumbnail = showPhoto && thumbnailOnly ? getCardThumbnail(image, assetUrl) : undefined;
+  const imageSources = thumbnailOnly
+    ? (thumbnail ? [thumbnail] : [])
+    : showPhoto ? getListingCardImageSources(image, assetUrl) : [];
+  if (showPhoto && localPreviewUri && /^(file:|content:|blob:|data:image\/)/i.test(localPreviewUri))
+    imageSources.unshift(localPreviewUri);
   const noPhoto = imageAbsenceKnown && Array.isArray(listing.images) &&
     listing.images.length === 0 && !localPreviewUri;
   const category = bootstrap.data?.categories.find(item => item.id === listing.category);
@@ -410,11 +416,11 @@ export function ListingCard({
   const categoryLabel = [category?.label, option?.label, model?.label].filter(Boolean).join(" · ");
   const date = listing.createdAt || listing.updatedAt;
   const stats = [
-    typeof listing.views === "number" ? `${new Intl.NumberFormat("ar-SA").format(listing.views)} مشاهدة` : undefined,
-    typeof listing.messageCount === "number" ? `${new Intl.NumberFormat("ar-SA").format(listing.messageCount)} رسائل` : undefined,
+    typeof listing.views === "number" ? `${formatArabicNumber(listing.views)} مشاهدة` : undefined,
+    typeof listing.messageCount === "number" ? `${formatArabicNumber(listing.messageCount)} رسائل` : undefined,
   ].filter(Boolean).join(" · ");
   return (
-    <View renderToHardwareTextureAndroid={cacheDrawing && Platform.OS === "android"} style={s.listingWrap}>
+    <View style={s.listingWrap}>
     <Pressable
       onPress={
         onPress ||
@@ -422,10 +428,10 @@ export function ListingCard({
       }
       accessibilityRole="button"
       accessibilityLabel={listing.title || "تفاصيل الإعلان"}
-      style={({ pressed }) => [
-        s.listing,
+      style={pressFeedback ? ({ pressed }) => [
+        cardStyle,
         pressed ? { opacity: 0.9 } : undefined,
-      ]}
+      ] : cardStyle}
     >
       <View style={s.listingImage}>
         {noPhoto ? <ListingNoPhoto /> : showPhoto ? <ListingCardImage
@@ -606,8 +612,8 @@ const useStyles = createThemedStyles((colors) => StyleSheet.create({
     borderColor: colors.border,
     overflow: "hidden",
     minWidth: 0,
-    boxShadow: `0px 3px 10px ${colors.shadow}14`,
   },
+  listingShadow: { boxShadow: `0px 3px 10px ${colors.shadow}14` },
   listingImage: {
     width: 100,
     minHeight: 100,

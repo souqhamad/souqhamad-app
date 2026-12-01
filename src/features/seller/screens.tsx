@@ -3,7 +3,7 @@ import { useActionMutation as useMutation } from "../../ui/action-mutation";
 import { useFeedback } from "../../ui/feedback";
 import { createThemedStyles, useTheme } from "../../ui/theme-context";
 import React, { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { FlatList, Pressable, StyleSheet, View } from "react-native";
 import { SilentRefreshControl } from "../../ui/silent-refresh-control";
 import { router } from "expo-router";
 import { useVisibleQuery as useQuery } from "../../core/visible-query";
@@ -131,7 +131,11 @@ export function SellerScreen({ sellerId }: { sellerId: string }) {
       ) : !seller ? (
         <EmptyState title="المعلن غير متاح" icon="person-outline" />
       ) : (
-        <ScrollView
+        <FlatList
+          data={seller.listings}
+          keyExtractor={listing => listing.id}
+          renderItem={({ item }) => <ListingCard listing={item} />}
+          initialNumToRender={5}
           contentContainerStyle={styles.content}
           refreshControl={
             <SilentRefreshControl
@@ -145,162 +149,160 @@ export function SellerScreen({ sellerId }: { sellerId: string }) {
               }}
             />
           }
-        >
-          <Card style={local.identity}>
-            <Avatar name={seller.name} picture={seller.picture} size={86} />
-            <AppText variant="heading">{seller.name}</AppText>
-            {seller.joinedAt && (
-              <AppText variant="caption" color={palette.muted}>
-                عضو منذ {formatDate(seller.joinedAt)}
-              </AppText>
-            )}
-            <View style={local.stats}>
-              <View style={local.stat}>
-                <AppText variant="heading">
-                  {seller.publishedListingCount}
-                </AppText>
+          ListHeaderComponent={(
+            <View style={local.sections}>
+              <Card style={local.identity}>
+                <Avatar name={seller.name} picture={seller.picture} size={86} />
+                <AppText variant="heading">{seller.name}</AppText>
+                {seller.joinedAt && (
+                  <AppText variant="caption" color={palette.muted}>
+                    عضو منذ {formatDate(seller.joinedAt)}
+                  </AppText>
+                )}
+                <View style={local.stats}>
+                  <View style={local.stat}>
+                    <AppText variant="heading">
+                      {seller.publishedListingCount}
+                    </AppText>
+                    <AppText variant="caption" color={palette.muted}>
+                      إعلان
+                    </AppText>
+                  </View>
+                  <View style={local.stat}>
+                    <AppText variant="heading">
+                      {follow.data?.followerCount ?? seller.followerCount}
+                    </AppText>
+                    <AppText variant="caption" color={palette.muted}>
+                      متابع
+                    </AppText>
+                  </View>
+                  <View style={local.stat}>
+                    <AppText variant="heading">
+                      {Number(
+                        rating.data?.ratingAverage ?? seller.ratingAverage,
+                      ).toFixed(1)}
+                    </AppText>
+                    <AppText variant="caption" color={palette.muted}>
+                      {rating.data?.ratingCount ?? seller.ratingCount} تقييم
+                    </AppText>
+                  </View>
+                </View>
+                {!own && (
+                  <Button
+                    title={
+                      follow.data?.isFollowing ? "إلغاء المتابعة" : "متابعة المعلن"
+                    }
+                    variant={follow.data?.isFollowing ? "secondary" : "primary"}
+                    icon="person-add-outline"
+                    disabled={follow.data?.canFollow === false}
+                    loading={toggle.isPending}
+                    onPress={() => requireAccount(() => toggle.mutate())}
+                  />
+                )}
+              </Card>
+              {!own && (
+                <Card style={styles.stack}>
+                  <View style={styles.between}>
+                    <AppText variant="label">كيف كانت تجربتك مع المعلن؟</AppText>
+                    <AppText variant="caption" color={palette.muted}>
+                      {rate.isPending
+                        ? "جار الحفظ…"
+                        : rating.data?.myRating
+                          ? "تقييمك"
+                          : ""}
+                    </AppText>
+                  </View>
+                  <View style={local.stars}>
+                    {[1, 2, 3, 4, 5].map((value) => (
+                      <Pressable
+                        key={value}
+                        accessibilityRole="button"
+                        accessibilityLabel={`تقييم ${value} من خمسة`}
+                        disabled={
+                          rate.isPending ||
+                          rating.data?.status === "self_rating_blocked"
+                        }
+                        onPress={() => requireAccount(() => rate.mutate(value))}
+                        hitSlop={6}
+                      >
+                        <Icon
+                          name={
+                            (rating.data?.myRating?.rating ?? 0) >= value
+                              ? "star"
+                              : "star-outline"
+                          }
+                          size={32}
+                          color={colors.warning}
+                        />
+                      </Pressable>
+                    ))}
+                  </View>
+                </Card>
+              )}
+              <View style={styles.between}>
+                <AppText variant="heading">إعلانات المعلن</AppText>
                 <AppText variant="caption" color={palette.muted}>
-                  إعلان
-                </AppText>
-              </View>
-              <View style={local.stat}>
-                <AppText variant="heading">
-                  {follow.data?.followerCount ?? seller.followerCount}
-                </AppText>
-                <AppText variant="caption" color={palette.muted}>
-                  متابع
-                </AppText>
-              </View>
-              <View style={local.stat}>
-                <AppText variant="heading">
-                  {Number(
-                    rating.data?.ratingAverage ?? seller.ratingAverage,
-                  ).toFixed(1)}
-                </AppText>
-                <AppText variant="caption" color={palette.muted}>
-                  {rating.data?.ratingCount ?? seller.ratingCount} تقييم
+                  {seller.publishedListingCount} إعلان منشور
                 </AppText>
               </View>
             </View>
-            {!own && (
-              <Button
-                title={
-                  follow.data?.isFollowing ? "إلغاء المتابعة" : "متابعة المعلن"
-                }
-                variant={follow.data?.isFollowing ? "secondary" : "primary"}
-                icon="person-add-outline"
-                disabled={follow.data?.canFollow === false}
-                loading={toggle.isPending}
-                onPress={() => requireAccount(() => toggle.mutate())}
-              />
-            )}
-          </Card>
-          {!own && (
-            <Card style={styles.stack}>
-              <View style={styles.between}>
-                <AppText variant="label">كيف كانت تجربتك مع المعلن؟</AppText>
-                <AppText variant="caption" color={palette.muted}>
-                  {rate.isPending
-                    ? "جار الحفظ…"
-                    : rating.data?.myRating
-                      ? "تقييمك"
-                      : ""}
-                </AppText>
-              </View>
-              <View style={local.stars}>
-                {[1, 2, 3, 4, 5].map((value) => (
-                  <Pressable
-                    key={value}
-                    accessibilityRole="button"
-                    accessibilityLabel={`تقييم ${value} من خمسة`}
-                    disabled={
-                      rate.isPending ||
-                      rating.data?.status === "self_rating_blocked"
-                    }
-                    onPress={() => requireAccount(() => rate.mutate(value))}
-                    hitSlop={6}
-                  >
-                    <Icon
-                      name={
-                        (rating.data?.myRating?.rating ?? 0) >= value
-                          ? "star"
-                          : "star-outline"
-                      }
-                      size={32}
-                      color={colors.warning}
-                    />
-                  </Pressable>
-                ))}
-              </View>
-            </Card>
           )}
-          <View style={styles.between}>
-            <AppText variant="heading">إعلانات المعلن</AppText>
-            <AppText variant="caption" color={palette.muted}>
-              {seller.publishedListingCount} إعلان منشور
-            </AppText>
-          </View>
-          {seller.listings.length ? (
-            seller.listings.map((listing) => (
-              <ListingCard
-                key={listing.id}
-                listing={listing}
-                onPress={() =>
-                  router.push(`/listings/${encodeURIComponent(listing.id)}`)
-                }
-              />
-            ))
-          ) : (
+          ListEmptyComponent={
             <EmptyState
               title="لا توجد إعلانات منشورة"
               message="ستظهر إعلانات المعلن هنا عند نشرها."
               icon="albums-outline"
             />
-          )}
-          {!own && (
-            <Button
-              title="الإبلاغ عن المعلن"
-              variant="ghost"
-              icon="flag-outline"
-              onPress={() =>
-                requireAccount(() => setReportOpen((value) => !value))
-              }
-            />
-          )}
-          {reportOpen && (
-            <Card style={styles.stack}>
-              <AppText variant="heading">إرسال بلاغ</AppText>
-              <Field
-                label="تفاصيل البلاغ"
-                placeholder="اشرح المشكلة لتساعد الإدارة على المراجعة"
-                value={reason}
-                onChangeText={setReason}
-                maxLength={1000}
-                multiline
-              />
-              <View style={styles.row}>
+          }
+          ListFooterComponent={!own || reportOpen ? (
+            <View style={local.sections}>
+              {!own && (
                 <Button
-                  title="إرسال البلاغ"
-                  variant="danger"
-                  disabled={reason.trim().length < 2}
-                  loading={report.isPending}
-                  onPress={() => report.mutate()}
-                />
-                <Button
-                  title="إلغاء"
+                  title="الإبلاغ عن المعلن"
                   variant="ghost"
-                  onPress={() => setReportOpen(false)}
+                  icon="flag-outline"
+                  onPress={() =>
+                    requireAccount(() => setReportOpen((value) => !value))
+                  }
                 />
-              </View>
-            </Card>
-          )}
-        </ScrollView>
+              )}
+              {reportOpen && (
+                <Card style={styles.stack}>
+                  <AppText variant="heading">إرسال بلاغ</AppText>
+                  <Field
+                    label="تفاصيل البلاغ"
+                    placeholder="اشرح المشكلة لتساعد الإدارة على المراجعة"
+                    value={reason}
+                    onChangeText={setReason}
+                    maxLength={1000}
+                    multiline
+                  />
+                  <View style={styles.row}>
+                    <Button
+                      title="إرسال البلاغ"
+                      variant="danger"
+                      disabled={reason.trim().length < 2}
+                      loading={report.isPending}
+                      onPress={() => report.mutate()}
+                    />
+                    <Button
+                      title="إلغاء"
+                      variant="ghost"
+                      onPress={() => setReportOpen(false)}
+                    />
+                  </View>
+                </Card>
+              )}
+            </View>
+          ) : undefined}
+        />
       )}
     </Screen></ListingCardRecoveryProvider>
   );
 }
 
 const useLocalStyles = createThemedStyles((colors) => StyleSheet.create({
+  sections: { gap: 12 },
   identity: { alignItems: "center", gap: 10, paddingVertical: 24 },
   stats: {
     flexDirection: "row-reverse",

@@ -1,5 +1,5 @@
 import { memo, useCallback } from "react";
-import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, View } from "react-native";
+import { ActivityIndicator, FlatList, Platform, RefreshControl, StyleSheet, View } from "react-native";
 import Reanimated, { type AnimatedRef } from "react-native-reanimated";
 import { userMessage } from "../../core/errors";
 import type { Listing } from "../../core/types";
@@ -7,7 +7,7 @@ import { useScreenActive } from "../../core/visible-query";
 import { AppText, Button, EmptyState, Icon, InlineNotice, ListingCard, LoadingState, fonts } from "../../ui";
 import { useTheme } from "../../ui/theme-context";
 import type { useMarketToolbar } from "./use-market-toolbar";
-import { useListingThumbnailVisibility } from "./use-listing-thumbnail-visibility";
+import { useListingFeedThumbnailVisibility, useListingThumbnailIsVisible } from "./use-listing-thumbnail-visibility";
 
 type Toolbar = ReturnType<typeof useMarketToolbar<Listing>>;
 export type MarketFeedProps = {
@@ -37,9 +37,17 @@ export type MarketFeedProps = {
 };
 
 const keyExtractor = (item: Listing) => item.id;
-const MarketListingCard = memo(ListingCard);
-// Reuse a row's drawing while the floating tools and glass are composited.
-// FlatList still owns mounting and releases rows outside its render window.
+type ThumbnailVisibilityStore = ReturnType<typeof useListingFeedThumbnailVisibility>["store"];
+const MarketListingCard = memo(function MarketListingCard({ listing, active, visibilityStore, platform }: {
+  listing: Listing;
+  active: boolean;
+  visibilityStore: ThumbnailVisibilityStore;
+  platform: typeof Platform.OS;
+}) {
+  const imageVisible = useListingThumbnailIsVisible(visibilityStore, listing.id);
+  return <ListingCard listing={listing} pressFeedback={platform !== "android"} showShadow={platform !== "android"}
+    thumbnailOnly imageVisible={active && imageVisible} />;
+});
 function CardSeparator() { return <View style={styles.cardSeparator} />; }
 
 /** Scroll position and layout stay native; toolbar visibility is not a prop. */
@@ -51,10 +59,12 @@ export const MarketFeed = memo(function MarketFeed({
 }: MarketFeedProps) {
   const { colors } = useTheme();
   const active = useScreenActive();
-  const { visible, onViewableItemsChanged, viewabilityConfig } = useListingThumbnailVisibility(items, active);
+  const { store: visibilityStore, onViewableItemsChanged, viewabilityConfig } = useListingFeedThumbnailVisibility(items, active);
+  // Android feed cards scroll without a blur shadow or a change in opacity on touch down.
+  const platform = Platform.OS;
   const renderListing = useCallback(({ item }: { item: Listing }) =>
-    <MarketListingCard listing={item} cacheDrawing thumbnailOnly imageVisible={active && visible.has(item.id)} />,
-  [active, visible]);
+    <MarketListingCard listing={item} active={active} platform={platform} visibilityStore={visibilityStore} />,
+  [active, platform, visibilityStore]);
   const measureLayout = useCallback((event: { nativeEvent: { layout: { height: number } } }) => {
     onFeedLayout(event.nativeEvent.layout.height);
   }, [onFeedLayout]);
@@ -70,7 +80,7 @@ export const MarketFeed = memo(function MarketFeed({
     renderItem={renderListing}
     onViewableItemsChanged={onViewableItemsChanged}
     viewabilityConfig={viewabilityConfig}
-    removeClippedSubviews={false}
+    removeClippedSubviews={Platform.OS === "android"}
     ItemSeparatorComponent={CardSeparator}
     ListHeaderComponent={<>
       <View pointerEvents="none" style={{ height: leadingSpace }} />

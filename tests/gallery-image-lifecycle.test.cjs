@@ -98,6 +98,27 @@ const loaded = (harness, url) => harness.event(() => {
   node.props.onDisplay();
 });
 
+test("Android inline details show a static placeholder while the full preview loads", () => {
+  const h = mount({ previewSource: "display", thumbnailSource: "thumb", inlineDetail: true }, "android");
+  assert.equal(h.nodes("Spinner").length, 0);
+  assert.equal(h.nodes("Icon").length, 1);
+  assert.deepEqual(h.nodes("NativePreview").map(node => node.props.url), ["thumb", "display"]);
+  const thumbnail = () => h.nodes("NativePreview").find(node => node.props.url === "thumb");
+  assert.equal(thumbnail().props.hidden, false);
+  h.event(() => thumbnail().props.onLoaded(size));
+  assert.equal(thumbnail().props.hidden, false);
+  h.event(() => h.nodes("NativePreview").find(node => node.props.url === "display").props.onLoaded(size));
+  assert.equal(thumbnail().props.hidden, true);
+  assert.equal(h.nodes("Icon").length, 0);
+  h.event(() => h.nodes("NativePreview").find(node => node.props.url === "display").props.onError());
+  assert.equal(thumbnail().props.hidden, false);
+  h.unmount();
+
+  const gallery = mount({ previewSource: "display", active: true }, "android");
+  assert.equal(gallery.nodes("Spinner").length, 1);
+  gallery.unmount();
+});
+
 test("retry of a failed original preserves the displayed preview and its native view key", () => {
   const h = mount({ source: "original", previewSource: "display", thumbnailSource: "thumb", loadOriginal: true });
   assert.equal(h.nodes("Image").length, 3);

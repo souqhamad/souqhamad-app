@@ -95,6 +95,7 @@ type ProgressiveListingImageProps = {
   thumbnailSource?: string;
   loadOriginal?: boolean;
   active?: boolean;
+  inlineDetail?: boolean;
   contentFit?: "contain" | "cover";
   accessibilityLabel: string;
   onLoad?: (size: { width: number; height: number }) => void;
@@ -115,6 +116,7 @@ function ProgressiveListingImageContent({
   thumbnailSource,
   loadOriginal = false,
   active = false,
+  inlineDetail = false,
   contentFit = "contain",
   accessibilityLabel,
   onLoad,
@@ -144,6 +146,8 @@ function ProgressiveListingImageContent({
       source === preview ? ["error", "stalled"].includes(previewLayer.status) : ["error", "stalled"].includes(thumbnailLayer.status)
   );
   const loading = !failed && (!visible || (!!original && originalLayer.status === "loading"));
+  const androidDetail = inlineDetail && Platform.OS === "android";
+  const showSpinner = loading && !androidDetail;
   const shownSize = originalVisible ? originalLayer.size : previewVisible ? previewLayer.size : thumbnailLayer.size;
   useEffect(() => {
     if (shownSize) onLoad?.(shownSize);
@@ -154,9 +158,10 @@ function ProgressiveListingImageContent({
     thumbnailLayer.retry();
     originalLayer.retry();
   };
-  const renderPreview = (url: string, layer: ReturnType<typeof useImageLayer>, label: string) => Platform.OS !== "web"
+  const renderPreview = (url: string, layer: ReturnType<typeof useImageLayer>, label: string, hidden = false) => Platform.OS !== "web"
     ? <NativeGalleryPreview key={url} url={url} attempt={layer.attempt} contentFit={contentFit}
         accessibilityLabel={label} priority={active ? listingPhotoPriority.gallery : listingPhotoPriority.details}
+        hidden={hidden}
         onLoaded={layer.loaded} onError={layer.failed} onStalled={layer.stalled} />
     : <Image key={`${url}-${layer.attempt}`} source={url} accessibilityLabel={label}
         contentFit={contentFit} cachePolicy="memory-disk" transition={0} priority={loadOriginal ? "high" : "normal"}
@@ -165,7 +170,7 @@ function ProgressiveListingImageContent({
         style={StyleSheet.absoluteFill} />;
   const layers = <>
     {thumbnail
-      ? renderPreview(thumbnail, thumbnailLayer, accessibilityLabel) : null}
+      ? renderPreview(thumbnail, thumbnailLayer, accessibilityLabel, androidDetail && previewVisible) : null}
     {preview ? renderPreview(preview, previewLayer, accessibilityLabel) : null}
     {original ? <Image
       key={`original-${original}-${originalLayer.attempt}`}
@@ -185,7 +190,7 @@ function ProgressiveListingImageContent({
   return <>
     {renderImage ? renderImage(layers) : layers}
     {!visible ? <View style={styles.empty} pointerEvents="none">
-      {loading ? <ActivityIndicator color={colors.primary} accessibilityLabel="جارٍ تحميل الصورة" /> :
+      {showSpinner ? <ActivityIndicator color={colors.primary} accessibilityLabel="جارٍ تحميل الصورة" /> :
         <Icon name="image-outline" size={38} color={colors.muted} />}
     </View> : null}
     {visible && loading ? <View pointerEvents="none" style={styles.loadingBadge}>

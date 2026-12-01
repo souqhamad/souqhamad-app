@@ -1,9 +1,16 @@
 // Shared presentation behavior copied from the server-neutral web formatter.
 type ListingCondition = "new" | "used" | "like_new" | "damaged";
 
+const numberFormatter = new Intl.NumberFormat("ar-SA");
+const plainNumberFormatter = new Intl.NumberFormat("ar-SA", { useGrouping: false });
+
+export function formatArabicNumber(value: number) {
+  return numberFormatter.format(value);
+}
+
 export function formatPrice(price: number | "bid" | "negotiable" | undefined, priceMode?: string | null) {
   if (typeof price === "number") {
-    const amount = `${new Intl.NumberFormat("ar-SA").format(price)} ر.س`;
+    const amount = `${formatArabicNumber(price)} ر.س`;
     return priceMode === "negotiable" ? `${amount} (قابل للتفاوض)` : amount;
   }
 
@@ -224,11 +231,6 @@ export function formatAttributeValue(key: string, value: unknown): string {
     return formatSaleTerms(undefined, { saleTerms: value });
   }
 
-  const numberFormatter = new Intl.NumberFormat("ar-SA");
-  const plainNumberFormatter = new Intl.NumberFormat("ar-SA", {
-    useGrouping: false,
-  });
-
   if ((key === "mileageKm" || key === "mileage") && typeof value === "number") {
     return `${numberFormatter.format(value)} كم`;
   }
@@ -446,7 +448,7 @@ export function formatRelativeListingTime(value: string) {
   ) => {
     if (amount === 1) return singular;
     if (amount === 2) return dual;
-    const number = new Intl.NumberFormat("ar-SA").format(amount);
+    const number = formatArabicNumber(amount);
     return amount <= 10 ? `${number} ${plural}` : `${number} ${singular}`;
   };
   const relative = (amount: number, singular: string, dual: string, plural: string) => {

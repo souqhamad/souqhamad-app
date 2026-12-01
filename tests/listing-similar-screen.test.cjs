@@ -22,8 +22,10 @@ const nodes = (node, type) => {
 };
 const text = node => typeof node === "string" ? node : Array.isArray(node) ? node.map(text).join("") : node && typeof node === "object" ? text(node.props?.children) : "";
 
-function harness(initial = {}) {
+function harness(initial = {}, platform = "ios") {
   const queries = [], requests = [], navigations = [], effects = [];
+  const listingStyle = {};
+  const listingShadowStyle = { boxShadow: "card shadow" };
   let base = { data: { listing: fixture("source") }, isPending: false, isError: false };
   let similar = { data: [], isPending: false, isError: false, refetch: () => { requests.push("retry-similar"); } , ...initial };
   const module = { exports: {} };
@@ -32,8 +34,9 @@ function harness(initial = {}) {
   const photoWindow = { range: { first: 0, last: 2 }, onViewportLayout: () => {}, onScroll: () => {}, onPhotosLayout: () => {} };
   vm.runInNewContext(code, {
     module, exports: module.exports, ...controls,
+    Platform: { OS: platform }, formatArabicNumber: value => String(value),
     require: name => { assert.equal(name, "react/jsx-runtime"); return { jsx, jsxs: jsx }; },
-    useFeedback: () => ({}), useTheme: () => ({ colors: {} }), useStyles: () => ({}),
+    useFeedback: () => ({}), useTheme: () => ({ colors: {} }), useStyles: () => ({ listing: listingStyle, listingShadow: listingShadowStyle }),
     useLocalSearchParams: () => ({ listingId: "source" }), useAuth: () => ({ user: null }),
     useBootstrap: () => ({ data: { categories: [] } }), useSafeAreaInsets: () => ({ bottom: 0 }),
     useQueryClient: () => ({}), useState: value => [typeof value === "function" ? value() : value, () => {}],
@@ -53,7 +56,7 @@ function harness(initial = {}) {
   return {
     queries, requests, navigations, photoWindow,
     render: () => module.exports.ListingScreen(),
-    card: item => module.exports.ListingCard({ listing: item }),
+    card: (item, props = {}) => module.exports.ListingCard({ listing: item, ...props }),
     similar: value => { similar = { ...similar, ...value }; },
     base: value => { base = { ...base, ...value }; },
   };
@@ -137,4 +140,24 @@ test("the actual published card withholds its photo until the matching listing d
 
   const mismatched = h.card({ ...listing, images: [{ ...photo, listingId: "other" }] });
   assert.equal(nodes(mismatched, "ListingCardImage")[0].props.sources.length, 0);
+});
+
+test("a scrolling card can keep its appearance static while retaining listing navigation", () => {
+  const h = harness();
+  const item = fixture("first");
+  const ordinary = nodes(h.card(item), "Pressable")[0];
+  const shadowed = nodes(h.card(item, { pressFeedback: false }), "Pressable")[0];
+  const flat = nodes(h.card(item, { pressFeedback: false, showShadow: false }), "Pressable")[0];
+  const [normalStyle, pressed] = ordinary.props.style({ pressed: true });
+  assert.deepEqual(Array.from(shadowed.props.style), Array.from(normalStyle));
+  assert.strictEqual(flat.props.style, normalStyle[0]);
+  assert.equal(typeof normalStyle[1].boxShadow, "string");
+  assert.equal(flat.props.style.boxShadow, undefined);
+  assert.equal(pressed.opacity, 0.9);
+  flat.props.onPress();
+  assert.deepEqual(h.navigations, ["/listings/first"]);
+  const android = harness({}, "android");
+  const [androidStyle] = nodes(android.card(item), "Pressable")[0].props.style({ pressed: false });
+  assert.equal(androidStyle.boxShadow, undefined);
+  assert.ok(!Array.isArray(androidStyle));
 });
