@@ -8,7 +8,7 @@ const ts = require("typescript");
 // Execute the real hook against deterministic UI events. The mock preserves
 // Reanimated's cancellation callback and its completion-before-mappers order;
 // it does not reproduce the toolbar's movement or reset calculations.
-function toolbarHarness({ reduceMotion = false } = {}) {
+function toolbarHarness({ reduceMotion = false, platform = "web" } = {}) {
   const slots = [];
   const effects = [];
   const mutables = new Set();
@@ -153,6 +153,7 @@ function toolbarHarness({ reduceMotion = false } = {}) {
       exports: module.exports, module,
       require: name => {
         if (name === "react") return react;
+        if (name === "react-native") return { Platform: { OS: platform } };
         if (name === "react-native-reanimated") return animated;
         if (name === "react-native-gesture-handler") return { usePanGesture: config => { cursor++; return config; } };
         if (name === "./toolbar-motion") return readModule(path.resolve(path.dirname(filename), "toolbar-motion.ts"));
@@ -416,6 +417,21 @@ test("a reverse becomes a gradual reveal only after a clear accumulated card mov
   assert.ok(app.visibleTools > 0 && app.visibleTools < 16, "The first reveal frame must be intermediate");
   app.advance(1000);
   assert.ok(Math.abs(app.visibleTools - 16) < 0.01);
+});
+
+test("Android keeps the tools closed through a short reverse and gradually reveals them once the drag is clear", () => {
+  const app = toolbarHarness({ platform: "android" });
+  app.scrollTo(1000, true); app.advance(1000);
+  app.scrollTo(982, true); app.advance(500);
+  assert.equal(app.visibleTools, 0, "Eighteen reverse points must leave the tools closed on Android");
+  app.scrollTo(978);
+  assert.equal(app.visibleTools, 0, "Revealing tools starts from their rendered position");
+  app.advance(16);
+  assert.ok(app.visibleTools > 0 && app.visibleTools < 22);
+  app.advance(1000);
+  assert.ok(Math.abs(app.visibleTools - 22) < 0.01);
+  app.scrollTo(992, true); app.advance(1000);
+  assert.ok(Math.abs(app.visibleTools - 8) < 0.01, "Hiding must still respond at fourteen points");
 });
 
 test("a confirmed reverse interrupts a pending old goal from the current toolbar position", () => {

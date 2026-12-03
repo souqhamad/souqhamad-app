@@ -2,6 +2,7 @@
 // the toolbar's bottom edge, with no additional spacer between the two.
 export const TOOLBAR_CHROME = 10;
 export const TOOLBAR_DIRECTION_THRESHOLD = 14;
+export const TOOLBAR_ANDROID_REVEAL_THRESHOLD = 22;
 export const TOOLBAR_MAX_SPEED = 360;
 
 export function advanceToolbarFollow(current: number, target: number, elapsed: number) {
@@ -20,12 +21,13 @@ export function toolbarMotionDuration(from: number, to: number) {
   return Math.max(320, Math.abs(to - from) * 2000 / TOOLBAR_MAX_SPEED);
 }
 
-export function consumeToolbarIntent(direction: number, pending: number, delta: number) {
+export function consumeToolbarIntent(direction: number, pending: number, delta: number, revealThreshold = TOOLBAR_DIRECTION_THRESHOLD) {
   "worklet";
   if (!Number.isFinite(delta) || delta === 0) return { direction, pending, delta: 0, reversed: false };
   const accumulated = pending + delta;
   const nextDirection = Math.sign(accumulated);
-  if (nextDirection !== direction && Math.abs(accumulated) < TOOLBAR_DIRECTION_THRESHOLD) {
+  const threshold = nextDirection < 0 ? revealThreshold : TOOLBAR_DIRECTION_THRESHOLD;
+  if (nextDirection !== direction && Math.abs(accumulated) < threshold) {
     return { direction, pending: accumulated, delta: 0, reversed: false };
   }
   return { direction: nextDirection || direction, pending: 0, delta: accumulated, reversed: direction !== 0 && nextDirection !== 0 && direction !== nextDirection };
