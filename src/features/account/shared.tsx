@@ -80,7 +80,7 @@ export function showError(error: unknown, title = "تعذر إكمال الطل�
 
 export function confirmAction(
   title: string,
-  message: string,
+  message: React.ReactNode,
   onConfirm: () => void,
   label = "تأكيد",
   destructive = false,
@@ -101,12 +101,6 @@ export function formatDate(value?: string) {
   return Number.isNaN(date.getTime())
     ? ""
     : date.toLocaleDateString("ar-SA", { day: "numeric", month: "short" });
-}
-
-export function money(value?: number | null) {
-  return value == null
-    ? "لم تُحدد"
-    : `${new Intl.NumberFormat("ar-SA", { maximumFractionDigits: 2 }).format(value)} ر.س`;
 }
 
 export function Avatar({

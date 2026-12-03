@@ -26,6 +26,7 @@ import { parseSimilarListings } from "../../core/similar-listings";
 import {
   formatAttributeLabel,
   formatAttributeValue,
+  isMonetaryListingAttribute,
 } from "../../core/presentation";
 import type { Listing, ListingImage } from "../../core/types";
 import { marketplaceCategoryUsesCondition } from "../../core/listing-condition";
@@ -38,10 +39,11 @@ import {
   Icon,
   LoadingState,
   ListingCard,
+  ListingPrice,
   PageHeader,
+  SaudiRiyalAmount,
   Screen,
   fonts,
-  formatPrice,
 } from "../../ui";
 import { ProgressiveListingImage, ZoomableGalleryImage } from "../../ui/zoomable-gallery-image";
 import { resolveGallerySelection } from "../../ui/gallery-geometry";
@@ -373,14 +375,14 @@ export default function ListingScreen() {
   if (listing.isPending)
     return (
       <Screen>
-        <PageHeader title="تفاصيل الإعلان" back compact right={homeButton} />
+        <PageHeader title="تفاصيل الإعلان" titleColor={colors.primary} back compact right={homeButton} />
         <LoadingState />
       </Screen>
     );
   if (listing.isError || !listing.data)
     return (
       <Screen>
-        <PageHeader title="تفاصيل الإعلان" back compact right={homeButton} />
+        <PageHeader title="تفاصيل الإعلان" titleColor={colors.primary} back compact right={homeButton} />
         <EmptyState
           title="الإعلان غير متاح"
           message={userMessage(listing.error, "تعذّر تحميل الإعلان. أعد المحاولة.")}
@@ -395,9 +397,14 @@ export default function ListingScreen() {
     );
   const item = listing.data.listing;
   const own = item.sellerId === user?.id;
-  const category =
-    bootstrap.data?.categories.find((c) => c.id === item.category)?.label ||
-    item.category;
+  const categoryDefinition = bootstrap.data?.categories.find((c) => c.id === item.category);
+  const category = categoryDefinition?.label || item.category;
+  const attributes = item.attributes ?? {};
+  const optionId = attributes.marketplaceCategoryOption;
+  const optionLabel = categoryDefinition?.options.find((option) => option.id === optionId)?.label;
+  const carModelLabel = typeof optionId === "string"
+    ? categoryDefinition?.carModels?.[optionId]?.find((model) => model.id === attributes.marketplaceCarModel)?.label
+    : undefined;
   const favorited = !!(
     saved.data?.favorited ||
     saved.data?.favorite ||
@@ -408,6 +415,7 @@ export default function ListingScreen() {
     <Screen>
         <PageHeader
           title="تفاصيل الإعلان"
+          titleColor={colors.primary}
           back
           compact
           right={
@@ -462,26 +470,21 @@ export default function ListingScreen() {
         viewabilityConfig={similarPhotos.viewabilityConfig}
         ListHeaderComponent={
         <View style={s.content}>
-          <View style={{ gap: 8 }}>
-            <AppText variant="title" style={{ fontSize: 25, lineHeight: 37 }}>
+          <View style={s.summary}>
+            <AppText variant="title" accessibilityRole="header" style={s.listingTitle}>
               {item.title}
             </AppText>
-            <AppText
-              color={colors.primary}
-              style={{ fontFamily: fonts.bold, fontSize: 26, lineHeight: 40 }}
-            >
-              {formatPrice(item.price, item.priceMode)}
-            </AppText>
+            <ListingPrice price={item.price} priceMode={item.priceMode} size={22} textStyle={s.listingPrice} />
             <View style={s.meta}>
-              <AppText variant="caption">{category}</AppText>
+              <AppText variant="caption" style={s.metaText}>{category}</AppText>
               <View style={s.metaItem}>
                 <Icon name="location-outline" size={16} color={colors.muted} />
-                <AppText variant="caption">{item.city || "السعودية"}</AppText>
+                <AppText variant="caption" style={s.metaText}>{item.city || "السعودية"}</AppText>
               </View>
               {item.createdAt ? (
                 <View style={s.metaItem}>
                   <Icon name="time-outline" size={15} color={colors.muted} />
-                  <AppText variant="caption">
+                  <AppText variant="caption" style={s.metaText}>
                     {new Date(item.createdAt).toLocaleDateString("ar-SA")}
                   </AppText>
                 </View>
@@ -489,16 +492,16 @@ export default function ListingScreen() {
             </View>
           </View>
           <Card>
-            <AppText variant="heading" style={{ fontSize: 17 }}>
+            <AppText variant="heading" accessibilityRole="header" style={s.sectionTitle}>
               عن الإعلان
             </AppText>
-            <AppText style={{ lineHeight: 29 }}>
+            <AppText style={s.description}>
               {item.description || "لم يضف المعلن وصفًا."}
             </AppText>
             {item.condition && marketplaceCategoryUsesCondition(item.category, item.attributes?.marketplaceCategoryOption) ? (
               <View style={s.attribute}>
-                <AppText variant="caption">الحالة</AppText>
-                <AppText variant="label">
+                <AppText variant="caption" style={s.attributeLabel}>الحالة</AppText>
+                <AppText variant="label" style={s.attributeValue}>
                   {
                     {
                       new: "جديد",
@@ -510,33 +513,30 @@ export default function ListingScreen() {
                 </AppText>
               </View>
             ) : null}
-            {Object.entries(item.attributes || {})
+            {Object.entries(attributes)
               .filter(
                 ([key, value]) =>
                   !key.startsWith("_") &&
-                  ["string", "number", "boolean"].includes(typeof value),
+                  ["string", "number", "boolean"].includes(typeof value) &&
+                  !(key === "marketplaceCategoryOption" && item.category === "cars" && optionLabel && attributes.brand === optionLabel) &&
+                  !(key === "marketplaceCarModel" && carModelLabel && attributes.model === carModelLabel),
               )
               .slice(0, 12)
               .map(([key, value]) => (
                 <View key={key} style={s.attribute}>
-                  <AppText variant="caption">
-                    {formatAttributeLabel(key)}
+                  <AppText variant="caption" style={s.attributeLabel}>
+                    {key === "marketplaceCategoryOption" ? (item.category === "cars" ? "العلامة" : "التصنيف الفرعي")
+                      : key === "marketplaceCarModel" ? "الموديل" : formatAttributeLabel(key)}
                   </AppText>
-                  <AppText variant="label">
+                  {isMonetaryListingAttribute(key) && typeof value === "number" ? (
+                    <SaudiRiyalAmount amount={value} size={14} variant="body" style={s.attributeAmount} textStyle={s.attributeValue} />
+                  ) : <AppText variant="label" style={s.attributeValue}>
                     {key === "marketplaceCategoryOption"
-                      ? bootstrap.data?.categories
-                          .find((c) => c.id === item.category)
-                          ?.options.find((option) => option.id === value)
-                          ?.label || "غير محدد"
+                      ? optionLabel || "غير محدد"
                       : key === "marketplaceCarModel"
-                        ? bootstrap.data?.categories
-                            .find((c) => c.id === item.category)
-                            ?.carModels?.[
-                              String(item.attributes.marketplaceCategoryOption)
-                            ]?.find((model) => model.id === value)?.label ||
-                          String(value)
+                        ? carModelLabel || String(value)
                         : formatAttributeValue(key, value)}
-                  </AppText>
+                  </AppText>}
                 </View>
               ))}
           </Card>
@@ -563,7 +563,7 @@ export default function ListingScreen() {
               ><Icon name="image-outline" size={30} color={colors.muted} /></Pressable>}
               <View pointerEvents="none" style={s.counter}>
                 <Icon name="expand-outline" size={14} color="white" />
-                <AppText style={{ color: "white", fontSize: 12 }}>{`${i + 1} من ${images.length}`}</AppText>
+                <AppText style={s.photoCounterText}>{`${i + 1} من ${images.length}`}</AppText>
               </View>
             </View>) : <View style={s.photoFrame}>
               <ListingPhotoPlaceholder accessibilityLabel="صور الإعلان غير متاحة" message="صور الإعلان غير متاحة" />
@@ -585,19 +585,13 @@ export default function ListingScreen() {
                   <Icon name="person-outline" color={colors.primary} />
                 )}
               </View>
-              <View style={{ flex: 1 }}>
-                <AppText variant="label">
+              <View style={s.sellerInfo}>
+                <AppText variant="label" style={s.sellerName}>
                   {seller.data?.seller.name || "المعلن"}
                 </AppText>
-                <View
-                  style={{
-                    flexDirection: "row-reverse",
-                    alignItems: "center",
-                    gap: 5,
-                  }}
-                >
+                <View style={s.metaItem}>
                   <Icon name="star" size={12} color={colors.warning} />
-                  <AppText variant="caption">
+                  <AppText variant="caption" style={s.metaText}>
                     {seller.data?.seller.ratingAverage?.toFixed(1) || "—"} ·{" "}
                     {seller.data?.seller.ratingCount || 0} تقييم
                   </AppText>
@@ -641,7 +635,7 @@ export default function ListingScreen() {
             onPress={() => requireUser(() => setReport(true))}
           />
           <View style={s.listingNumber}>
-            <AppText variant="caption" selectable style={s.listingNumberText}>
+            <AppText variant="caption" selectable style={[s.metaText, s.listingNumberText]}>
               رقم الإعلان: {item.id}
             </AppText>
             <Pressable
@@ -654,7 +648,7 @@ export default function ListingScreen() {
             </Pressable>
           </View>
           {item.status === "published" && !!similar.data?.length ? (
-            <AppText variant="heading" style={{ fontSize: 18 }}>
+            <AppText variant="heading" accessibilityRole="header" style={s.sectionTitle}>
               إعلانات مشابهة
             </AppText>
           ) : null}
@@ -662,7 +656,7 @@ export default function ListingScreen() {
         }
         ListFooterComponent={item.status === "published" && (similar.isPending || similar.isError) ? (
           <View style={s.similarNotice} accessibilityLiveRegion="polite">
-            <AppText variant="caption">
+            <AppText variant="caption" style={s.metaText}>
               {similar.isPending ? "جارٍ تحميل الإعلانات المشابهة…" : "تعذّر تحميل الإعلانات المشابهة."}
             </AppText>
             {similar.isError ? <Button
@@ -778,24 +772,37 @@ const useStyles = createThemedStyles((colors) => StyleSheet.create({
     paddingVertical: 5,
     borderRadius: 10,
   },
+  photoCounterText: { color: colors.white, fontFamily: fonts.medium, fontSize: 12, lineHeight: 18 },
   content: { padding: 20, gap: 20 },
+  summary: { gap: 6 },
+  listingTitle: { color: colors.primary, fontSize: 24, lineHeight: 36 },
+  listingPrice: { fontFamily: fonts.bold, fontSize: 22, lineHeight: 33 },
+  sectionTitle: { fontSize: 17, lineHeight: 26 },
+  description: { fontSize: 15, lineHeight: 27 },
   listingNumber: { flexDirection: "row-reverse", alignItems: "center", justifyContent: "center", gap: 8 },
   listingNumberText: { flexShrink: 1, textAlign: "center" },
   copyButton: { width: 44, height: 44, borderRadius: 8, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, alignItems: "center", justifyContent: "center" },
   copyButtonPressed: { backgroundColor: colors.primarySoft },
   similarRow: { paddingHorizontal: 20, paddingBottom: 12 },
   similarNotice: { paddingHorizontal: 20, paddingBottom: 12, gap: 8 },
-  meta: { flexDirection: "row-reverse", flexWrap: "wrap", gap: 12 },
-  metaItem: { flexDirection: "row-reverse", alignItems: "center", gap: 6 },
+  meta: { flexDirection: "row-reverse", flexWrap: "wrap", alignItems: "center", columnGap: 12, rowGap: 4 },
+  metaItem: { flexDirection: "row-reverse", alignItems: "center", gap: 5, flexShrink: 1 },
+  metaText: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 21, flexShrink: 1 },
   attribute: {
     flexDirection: "row-reverse",
     justifyContent: "space-between",
+    alignItems: "flex-start",
     gap: 12,
     borderTopWidth: 1,
     borderTopColor: colors.border,
     paddingTop: 12,
   },
+  attributeLabel: { fontFamily: fonts.medium, fontSize: 13, lineHeight: 22, flexShrink: 1 },
+  attributeValue: { fontFamily: fonts.medium, fontSize: 14, lineHeight: 23, textAlign: "left", flexShrink: 1 },
+  attributeAmount: { flexShrink: 1 },
   seller: { flexDirection: "row-reverse", alignItems: "center", gap: 13 },
+  sellerInfo: { flex: 1, minWidth: 0 },
+  sellerName: { fontSize: 15, lineHeight: 24 },
   avatar: {
     height: 50,
     width: 50,

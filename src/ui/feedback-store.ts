@@ -1,7 +1,9 @@
+import type { ReactNode } from "react";
+
 export type FeedbackTone = "success" | "error" | "info" | "warning";
 export type FeedbackMessage = { id: number; tone: FeedbackTone; message: string };
 export type FeedbackButton = { text?: string; style?: "default" | "cancel" | "destructive"; onPress?: () => void };
-export type FeedbackDialog = { id: number; title: string; message?: string; buttons: FeedbackButton[] };
+export type FeedbackDialog = { id: number; title: string; message?: ReactNode; buttons: FeedbackButton[] };
 export type FeedbackState = { message: FeedbackMessage | null; dialog: FeedbackDialog | null; host: number | null };
 
 // A bounded, account-scoped presentation store. It never observes API requests
@@ -48,7 +50,7 @@ export function createFeedbackStore() {
     cancelSignOut() { pendingIdentity = null; },
     enqueue,
     dismiss,
-    openDialog(title: string, message: string | undefined, buttons: FeedbackButton[]) {
+    openDialog(title: string, message: ReactNode, buttons: FeedbackButton[]) {
       update({ ...state, dialog: { id: ++serial, title, message, buttons } });
     },
     closeDialog(id: number, button?: FeedbackButton) {

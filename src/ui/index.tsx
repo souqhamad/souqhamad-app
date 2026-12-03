@@ -8,6 +8,7 @@ import {
   Text,
   TextInput,
   View,
+  useWindowDimensions,
   type TextInputProps,
   type TextProps,
   type ViewProps,
@@ -16,11 +17,11 @@ import {
 } from "react-native";
 import { useRef, type ComponentProps, type ReactNode } from "react";
 import Ionicons from "@expo/vector-icons/Ionicons";
+import { Image } from "expo-image";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { assetUrl } from "../core/api";
-import { useBootstrap } from "../core/bootstrap";
-import { formatArabicNumber, formatPrice as formatListingPrice, formatRelativeListingTime } from "../core/presentation";
+import { formatArabicNumber, formatRelativeListingTime } from "../core/presentation";
 import { canShowListingCardPhoto, getCardThumbnail, getListingCardImageSources, getListingCover } from "../core/listing-image-sources";
 import type { Listing } from "../core/types";
 import { fonts, radius } from "./theme";
@@ -207,12 +208,14 @@ export function Chip({
 }
 export function PageHeader({
   title,
+  titleColor,
   subtitle,
   back,
   compact,
   right,
 }: {
   title: string;
+  titleColor?: string;
   subtitle?: string;
   back?: boolean;
   compact?: boolean;
@@ -235,7 +238,7 @@ export function PageHeader({
           </Pressable>
         ) : null}
         <View style={{ flex: 1, minWidth: 0 }}>
-          <AppText variant="heading" numberOfLines={compact ? 2 : 1} style={[s.pageTitle, compact && s.compactPageTitle]}>{title}</AppText>
+          <AppText variant="heading" color={titleColor} numberOfLines={compact ? 2 : 1} style={[s.pageTitle, compact && s.compactPageTitle]}>{title}</AppText>
           {subtitle ? <AppText variant="caption">{subtitle}</AppText> : null}
         </View>
       </View>
@@ -368,9 +371,53 @@ export function ActionMenu({
     </View>
   </Modal>;
 }
-export function formatPrice(price: Listing["price"], priceMode?: Listing["priceMode"]) {
-  return price == null ? "السعر لدى المعلن" : formatListingPrice(price, priceMode);
+export function SaudiRiyalAmount({ amount, size, color, variant = "label", note, style, textStyle, numberOfLines }: {
+  amount: number | string;
+  size: number;
+  color?: string;
+  variant?: ComponentProps<typeof AppText>["variant"];
+  note?: string;
+  style?: StyleProp<ViewStyle>;
+  textStyle?: TextProps["style"];
+  numberOfLines?: number;
+}) {
+  const { colors } = useTheme();
+  const { fontScale } = useWindowDimensions();
+  const s = useStyles();
+  const foreground = color ?? colors.text;
+  const number = typeof amount === "number" ? formatArabicNumber(amount) : amount;
+  const height = size * fontScale * 0.8;
+  return <View style={[s.riyalAmount, style]} accessible accessibilityLabel={[`${number} ريال سعودي`, note].filter(Boolean).join("، ")}>
+    <View style={s.riyalNumber}>
+      <Image
+        source={require("../../assets/saudi-riyal-symbol.png")}
+        style={{ width: height * 0.895, height }}
+        contentFit="contain"
+        tintColor={foreground}
+        accessible={false}
+      />
+      <AppText variant={variant} color={foreground} numberOfLines={numberOfLines} style={[{ fontSize: size }, textStyle, s.riyalDigits]}>{number}</AppText>
+    </View>
+    {note ? <AppText variant="caption" style={s.riyalNote}>{note}</AppText> : null}
+  </View>;
 }
+
+export function ListingPrice({ price, priceMode, size, color, emptyLabel = "السعر لدى المعلن", textStyle }: {
+  price: Listing["price"] | null;
+  priceMode?: Listing["priceMode"];
+  size: number;
+  color?: string;
+  emptyLabel?: string;
+  textStyle?: TextProps["style"];
+}) {
+  if (typeof price === "number" && Number.isFinite(price)) {
+    return <SaudiRiyalAmount amount={price} size={size} color={color} textStyle={textStyle} note={priceMode === "negotiable" ? "(قابل للتفاوض)" : undefined} />;
+  }
+  const label = price === "bid" ? "على السوم" : price === "negotiable" ? "قابل للتفاوض" : emptyLabel;
+  return <AppText variant="label" color={color} style={[{ fontSize: size }, textStyle]}>{label}</AppText>;
+}
+const listingCardFontSize = 13;
+
 export function ListingCard({
   listing,
   onPress,
@@ -396,7 +443,6 @@ export function ListingCard({
 }) {
   const { colors } = useTheme();
   const s = useStyles();
-  const bootstrap = useBootstrap();
   const cardStyle = showShadow ? [s.listing, s.listingShadow] : s.listing;
   const showPhoto = imageVisible && canShowListingCardPhoto(listing);
   const image = showPhoto ? getListingCover(listing) : undefined;
@@ -408,19 +454,16 @@ export function ListingCard({
     imageSources.unshift(localPreviewUri);
   const noPhoto = imageAbsenceKnown && Array.isArray(listing.images) &&
     listing.images.length === 0 && !localPreviewUri;
-  const category = bootstrap.data?.categories.find(item => item.id === listing.category);
-  const optionId = listing.attributes?.marketplaceCategoryOption;
-  const option = category?.options.find(item => item.id === optionId);
-  const modelId = listing.attributes?.marketplaceCarModel;
-  const model = typeof optionId === "string"
-    ? category?.carModels?.[optionId]?.find(item => item.id === modelId)
-    : undefined;
-  const categoryLabel = [category?.label, option?.label, model?.label].filter(Boolean).join(" · ");
+  const { price, views, messageCount } = listing;
+  const amount = typeof price === "number" && Number.isFinite(price) && price >= 0 ? formatArabicNumber(price) : undefined;
+  const viewCount = typeof views === "number" ? formatArabicNumber(views) : undefined;
+  const messages = typeof messageCount === "number" ? formatArabicNumber(messageCount) : undefined;
   const date = listing.createdAt || listing.updatedAt;
-  const stats = [
-    typeof listing.views === "number" ? `${formatArabicNumber(listing.views)} مشاهدة` : undefined,
-    typeof listing.messageCount === "number" ? `${formatArabicNumber(listing.messageCount)} رسائل` : undefined,
-  ].filter(Boolean).join(" · ");
+  const details = [
+    amount && `السعر ${amount} ريال سعودي`,
+    viewCount && `عدد المشاهدات ${viewCount}`,
+    messages && `عدد الرسائل ${messages}`,
+  ].filter(Boolean).join("، ");
   return (
     <View style={s.listingWrap}>
     <Pressable
@@ -430,6 +473,7 @@ export function ListingCard({
       }
       accessibilityRole="button"
       accessibilityLabel={listing.title || "تفاصيل الإعلان"}
+      accessibilityHint={details || undefined}
       style={pressFeedback ? ({ pressed }) => [
         cardStyle,
         pressed ? { opacity: 0.9 } : undefined,
@@ -454,16 +498,29 @@ export function ListingCard({
         >
           {listing.title || "مسودة إعلان"}
         </AppText>
-        <AppText
-          style={s.listingPrice}
-        >
-          {formatPrice(listing.price, listing.priceMode)}
-        </AppText>
-        <View style={s.listingMeta}>
-          <View style={s.listingMetaItem}><Icon name="time-outline" size={13} color={colors.muted} /><AppText numberOfLines={1} style={s.listingMetaText}>{date ? formatRelativeListingTime(date) : "وقت غير محدد"}</AppText></View>
-          <View style={s.listingMetaItem}><Icon name="location-outline" size={13} color={colors.muted} /><AppText numberOfLines={1} style={s.listingMetaText}>{listing.city || "السعودية"}</AppText></View>
+        <View style={s.listingInfoRow}>
+          <View style={s.listingMeta}>
+            <View style={s.listingMetaItem}>
+              <Icon name="location-outline" size={listingCardFontSize} color={colors.muted} />
+              <AppText numberOfLines={1} style={s.listingMetaText}>{listing.city || "السعودية"}</AppText>
+            </View>
+            <View style={s.listingMetaItem}>
+              <Icon name="time-outline" size={listingCardFontSize} color={colors.muted} />
+              <AppText numberOfLines={1} style={s.listingMetaText}>{date ? formatRelativeListingTime(date) : "وقت غير محدد"}</AppText>
+            </View>
+          </View>
+          {amount ? <SaudiRiyalAmount amount={amount} size={listingCardFontSize} numberOfLines={1} textStyle={s.listingPriceText} style={s.listingPriceRow} /> : null}
         </View>
-        {(categoryLabel || stats) ? <View style={s.listingFoot}><AppText numberOfLines={1} style={s.listingCategory}>{categoryLabel}</AppText>{stats ? <AppText numberOfLines={1} style={s.listingStats}>{stats}</AppText> : null}</View> : null}
+        {viewCount || messages ? <View style={s.listingMeta}>
+          {viewCount ? <View style={s.listingMetaItem}>
+            <Icon name="eye-outline" size={listingCardFontSize} color={colors.muted} />
+            <AppText numberOfLines={1} style={s.listingMetaText}>{viewCount}</AppText>
+          </View> : null}
+          {messages ? <View style={s.listingMetaItem}>
+            <Icon name="chatbubbles-outline" size={listingCardFontSize} color={colors.muted} />
+            <AppText numberOfLines={1} style={s.listingMetaText}>{messages}</AppText>
+          </View> : null}
+        </View> : null}
       </View>
     </Pressable>
     {onMenuPress ? <Pressable
@@ -628,12 +685,15 @@ const useStyles = createThemedStyles((colors) => StyleSheet.create({
     justifyContent: "center",
   },
   listingBody: { flex: 1, minWidth: 0, paddingHorizontal: 8, paddingVertical: 6, gap: 2, justifyContent: "space-between" },
-  listingTitle: { color: colors.primary, fontSize: 13, lineHeight: 20, fontFamily: fonts.bold },
-  listingPrice: { color: colors.text, fontSize: 15, lineHeight: 24, fontFamily: fonts.bold },
-  listingMeta: { flexDirection: "row-reverse", gap: 8, alignItems: "center" },
+  listingTitle: { color: colors.primary, fontSize: listingCardFontSize, lineHeight: 22, fontFamily: fonts.bold },
+  listingInfoRow: { flexDirection: "row-reverse", flexWrap: "wrap", columnGap: 8, alignItems: "center" },
+  riyalAmount: { direction: "ltr", flexDirection: "row-reverse", alignItems: "baseline", flexWrap: "wrap", columnGap: 6 },
+  riyalNumber: { flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 1 },
+  riyalDigits: { writingDirection: "ltr", flexShrink: 1 },
+  riyalNote: { flexShrink: 1, fontFamily: fonts.medium },
+  listingPriceRow: { maxWidth: "100%", marginRight: "auto" },
+  listingPriceText: { lineHeight: 22 },
+  listingMeta: { flexDirection: "row-reverse", flexWrap: "wrap", columnGap: 8, alignItems: "center", maxWidth: "100%" },
   listingMetaItem: { flexDirection: "row-reverse", gap: 3, alignItems: "center", flexShrink: 1, minWidth: 0 },
-  listingMetaText: { fontSize: 10, lineHeight: 18, color: colors.muted, flexShrink: 1 },
-  listingFoot: { flexDirection: "row-reverse", justifyContent: "space-between", alignItems: "center", gap: 6 },
-  listingCategory: { fontSize: 10, lineHeight: 18, color: colors.muted, flexShrink: 1, minWidth: 0 },
-  listingStats: { fontSize: 9, lineHeight: 18, color: colors.muted, flexShrink: 1, minWidth: 0 },
+  listingMetaText: { color: colors.muted, fontFamily: fonts.medium, fontSize: listingCardFontSize, lineHeight: 22, flexShrink: 1 },
 }));

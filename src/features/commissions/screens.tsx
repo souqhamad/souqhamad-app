@@ -25,6 +25,7 @@ import {
   Icon,
   LoadingState,
   PageHeader,
+  SaudiRiyalAmount,
   Screen,
 } from "../../ui";
 import {
@@ -32,12 +33,13 @@ import {
   ErrorState,
   formatDate,
   GuestState,
-  money,
   Notice,
   useAccountPalette,
   showError,
   useAccountStyles,
 } from "../account/shared";
+
+const commissionAmountFormatter = new Intl.NumberFormat("ar-SA", { maximumFractionDigits: 2 });
 
 type Commission = {
   id: string;
@@ -121,15 +123,15 @@ function CommissionRow({
           <AppText variant="caption" color={palette.muted}>
             قيمة البيع
           </AppText>
-          <AppText variant="label">{money(item.productValue)}</AppText>
+          {item.productValue == null ? <AppText variant="label">لم تُحدد</AppText>
+            : <SaudiRiyalAmount amount={commissionAmountFormatter.format(item.productValue)} size={14} />}
         </View>
         <View style={styles.grow}>
           <AppText variant="caption" color={palette.muted}>
             رسوم المنصة · 1%
           </AppText>
-          <AppText variant="heading" color={palette.primary}>
-            {money(item.commissionAmount)}
-          </AppText>
+          {item.commissionAmount == null ? <AppText variant="heading" color={palette.primary}>لم تُحدد</AppText>
+            : <SaudiRiyalAmount amount={commissionAmountFormatter.format(item.commissionAmount)} size={20} variant="heading" color={palette.primary} />}
         </View>
       </View>
       {(item.status === "pending_amount" || item.status === "due") && (
@@ -157,7 +159,17 @@ function CommissionRow({
             onPress={() =>
               confirmAction(
                 "تأكيد قيمة البيع",
-                `أتعهد وأقسم بالله أن قيمة البيع النهائية التي أدخلتها صحيحة، وأنني سأدفع رسوم منصة سوق حمد وهي 1% من قيمة البيع، سواء تم البيع عن طريق المنصة أو بسببها.\n\nقيمة البيع: ${money(parsedAmount)}\nرسوم المنصة: ${money(Math.round(parsedAmount) / 100)}`,
+                <View style={styles.stack}>
+                  <AppText color={palette.muted}>أتعهد وأقسم بالله أن قيمة البيع النهائية التي أدخلتها صحيحة، وأنني سأدفع رسوم منصة سوق حمد وهي 1% من قيمة البيع، سواء تم البيع عن طريق المنصة أو بسببها.</AppText>
+                  <View>
+                    <AppText variant="caption">قيمة البيع</AppText>
+                    <SaudiRiyalAmount amount={commissionAmountFormatter.format(parsedAmount)} size={14} />
+                  </View>
+                  <View>
+                    <AppText variant="caption">رسوم المنصة</AppText>
+                    <SaudiRiyalAmount amount={commissionAmountFormatter.format(Math.round(parsedAmount) / 100)} size={14} />
+                  </View>
+                </View>,
                 () => update.mutate(),
                 "أتعهد وأؤكد",
               )

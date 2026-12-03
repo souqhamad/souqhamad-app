@@ -28,6 +28,7 @@ import {
   EmptyState,
   Field,
   Icon,
+  ListingPrice,
   LoadingState,
   PageHeader,
   Screen,
@@ -641,10 +642,8 @@ function Editor({
     !recoveredImages.loading && !recoveredImages.error && !recoveredImages.uploads.length;
   const previewPhotoStyle = { width: 320, height: 270, borderRadius: 18, marginEnd: 10, backgroundColor: colors.primarySoft };
   const showCondition = marketplaceCategoryUsesCondition(form.category, form.categoryOption);
-  const price = form.priceMode === "bid" ? "على السوم"
-    : form.priceMode === "negotiable"
-      ? form.amount.trim() ? `${form.amount} ر.س (قابل للتفاوض)` : "قابل للتفاوض"
-      : `${form.amount || "—"} ر.س`;
+  const previewAmount = form.amount.trim() ? Number(normalizeNumber(form.amount)) : undefined;
+  const previewPrice = form.priceMode === "bid" ? "bid" : previewAmount ?? (form.priceMode === "negotiable" ? "negotiable" : undefined);
   const basicFields = (
     <>
       <Field
@@ -978,9 +977,7 @@ function Editor({
               ))}
             </ScrollView>
             <AppText variant="title">{form.title}</AppText>
-            <AppText variant="heading" color={colors.primary}>
-              {price}
-            </AppText>
+            <ListingPrice price={previewPrice} priceMode={form.priceMode === "negotiable" ? "negotiable" : undefined} size={20} color={colors.primary} emptyLabel="—" />
             <View style={s.wrap}>
               <Chip label={form.city} />
               <Chip label={category?.label || form.category} />
