@@ -28,6 +28,7 @@ import { ListingPublicationProvider } from "../core/listing-publication-context"
 import { useAppUsage } from "../core/app-usage";
 import { ListingCardNetworkRecoveryProvider } from "../ui/listing-card-recovery";
 import { GalleryPreviewProvider } from "../ui/gallery-preview-context";
+import { AndroidNavigationArea } from "../ui/android-navigation-area";
 void SplashScreen.preventAutoHideAsync().catch(() => {});
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -63,12 +64,14 @@ function RootContent() {
     ArabicMedium: IBMPlexSansArabic_500Medium,
     ArabicBold: IBMPlexSansArabic_600SemiBold,
   });
+  const systemBackground = welcomeVisible ? "#0D2B28" : colors.background;
+  const systemIconStyle = welcomeVisible || scheme === "dark" ? "light" : "dark";
   useEffect(() => {
     if ((loaded || error) && welcomeReady) void SplashScreen.hideAsync().catch(() => {});
   }, [loaded, error, welcomeReady]);
   useEffect(() => {
-    void SystemUI.setBackgroundColorAsync(welcomeVisible ? "#0D2B28" : colors.background).catch(() => {});
-  }, [welcomeVisible, colors.background]);
+    void SystemUI.setBackgroundColorAsync(systemBackground).catch(() => {});
+  }, [systemBackground]);
   const navigationTheme = useMemo(() => {
     const base = scheme === "dark" ? DarkTheme : DefaultTheme;
     return { ...base, colors: { ...base.colors, primary: colors.primary, background: colors.background, card: colors.surface, text: colors.text, border: colors.border, notification: colors.danger } };
@@ -86,7 +89,7 @@ function RootContent() {
             <ListingCardNetworkRecoveryProvider>
             <GalleryPreviewProvider>
             <AppLifecycle />
-            <StatusBar style={welcomeVisible || scheme === "dark" ? "light" : "dark"} />
+            <StatusBar style={systemIconStyle} />
             <Stack
               screenOptions={{
                 headerShown: false,
@@ -109,6 +112,9 @@ function RootContent() {
           </AuthProvider>
         </QueryClientProvider>
         </NavigationThemeProvider>
+        {Platform.OS === "android" && (
+          <AndroidNavigationArea backgroundColor={systemBackground} iconStyle={systemIconStyle} />
+        )}
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

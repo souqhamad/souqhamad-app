@@ -19,46 +19,57 @@ function load(file, imports) {
   return module.exports;
 }
 
-function renderTab(platform, name) {
-  const native = { View: 'View', Platform: { OS: platform }, StyleSheet: { create: value => value } };
-  const sceneModule = load('features/navigation/scene-blur.tsx', {
-    'react-native': native,
-    'expo-blur': { BlurTargetView: 'BlurTarget' },
-  });
+function renderTab(name) {
   const { default: TabLayout } = load('app/(tabs)/_layout.tsx', {
     'expo-router': { Tabs: { Screen: 'Screen' }, usePathname: () => '/' },
-    react: { createRef: () => ({ current: null }), useState: initial => [initial()] },
-    'react-native': native,
+    'react-native': { View: 'View' },
     '../../features/navigation/bottom-navigation': { BottomNavigation: 'BottomNavigation' },
     '../../features/navigation/hamad-bubble': { HamadBubble: 'HamadBubble' },
-    '../../features/navigation/scene-blur': sceneModule,
     '../../ui/theme-context': { useTheme: () => ({ colors: { background: 'current-theme' } }) },
   });
   const tabs = TabLayout().props.children[0];
   const route = { name };
   const scene = tabs.props.screenLayout({ route, children: 'tab content' });
   const bar = tabs.props.tabBar({ state: { index: 0, routes: [route] } });
-  return { scene: scene.type(scene.props), target: scene.props.target, barTarget: bar.props.blurTarget };
+  return { scene, bar };
 }
 
-test('every Android tab keeps its flex viewport with no live blur target', () => {
+test('every tab keeps its flex viewport and forwards navigation state to the bar', () => {
   for (const route of ['index', 'listings', 'messages', 'favorites', 'account']) {
-    const { scene, target, barTarget } = renderTab('android', route);
-    assert.equal(target, null);
-    assert.equal(barTarget, null);
+    const { scene, bar } = renderTab(route);
     assert.equal(scene.type, 'View');
     assert.equal(scene.props.style.flex, 1);
     assert.equal(scene.props.children, 'tab content');
+    assert.equal(bar.type, 'BottomNavigation');
+    assert.equal(bar.props.state.routes[0].name, route);
   }
 });
 
-test('iOS and web tabs still keep their own whole-scene blur target', () => {
-  for (const [platform, route] of [['ios', 'messages'], ['ios', 'index'], ['web', 'index']]) {
-    const { scene, target, barTarget } = renderTab(platform, route);
-    assert.ok(target);
-    assert.equal(barTarget, target);
-    assert.equal(scene.type, 'BlurTarget');
-    assert.equal(scene.props.ref, target);
-    assert.equal(scene.props.children, 'tab content');
+test('Android paints the navigation inset in the active theme and leaves the keyboard area alone', () => {
+  const styles = [];
+  let bottom = 24;
+  let keyboard = false;
+  const { AndroidNavigationArea } = load('ui/android-navigation-area.tsx', {
+    'expo-navigation-bar': { NavigationBar: { setStyle: style => styles.push(style) } },
+    react: { useEffect: run => run(), useState: initial => [initial()] },
+    'react-native': {
+      View: 'View',
+      StyleSheet: { create: value => value },
+      Keyboard: { isVisible: () => keyboard, addListener: () => ({ remove() {} }) },
+    },
+    'react-native-safe-area-context': { useSafeAreaInsets: () => ({ bottom }) },
+  });
+  for (const [backgroundColor, iconStyle] of [['#18211E', 'light'], ['#F7F9F8', 'dark']]) {
+    const inset = AndroidNavigationArea({ backgroundColor, iconStyle });
+    assert.equal(inset.props.pointerEvents, 'none');
+    assert.equal(inset.props.style[0].bottom, 0);
+    assert.equal(inset.props.style[1].height, bottom);
+    assert.equal(inset.props.style[1].backgroundColor, backgroundColor);
   }
+  assert.deepEqual(styles, ['light', 'dark']);
+  keyboard = true;
+  assert.equal(AndroidNavigationArea({ backgroundColor: '#F7F9F8', iconStyle: 'dark' }), null);
+  keyboard = false;
+  bottom = 0;
+  assert.equal(AndroidNavigationArea({ backgroundColor: '#F7F9F8', iconStyle: 'dark' }), null);
 });

@@ -27,12 +27,10 @@ export const lightColors = {
   pressed: "#DDEEE3",
   info: "#24635D",
   infoSoft: "#EAF5F2",
-  // The blur material supplies its own tint; keep this brand wash translucent.
-  glassTint: "#DAF1E51F",
-  glassForeground: "#102D21",
-  glassBorder: "#C4E7D8B3",
-  glassHighlight: "#FFFFFF8C",
-  glassFallback: "#F5FAF7F5",
+  navigationSurface: "#F5FAF7",
+  navigationForeground: "#102D21",
+  navigationBorder: "#C4E7D8B3",
+  navigationHighlight: "#FFFFFF8C",
 };
 export type ThemeColors = { [K in keyof typeof lightColors]: string };
 export const darkColors: ThemeColors = {
@@ -43,7 +41,7 @@ export const darkColors: ThemeColors = {
   warning: "#E6C471", white: "#FFFFFF", foreground: "#EFF5F1", secondary: "#2C4035",
   subtle: "#1E2A24", overlay: "#00000099", shadow: "#000000", imageBackground: "#314139",
   pressed: "#3D5748", info: "#A7DAD2", infoSoft: "#28433D", mediaOverlay: "#031910D9",
-  glassTint: "#102C2173", glassForeground: "#F1F9F4", glassBorder: "#A0D5BE80", glassHighlight: "#E3FFF24D", glassFallback: "#23352DF2",
+  navigationSurface: "#23352D", navigationForeground: "#F1F9F4", navigationBorder: "#A0D5BE80", navigationHighlight: "#E3FFF24D",
 };
 export type ThemePreference = "system" | "light" | "dark";
 export type ColorScheme = "light" | "dark";

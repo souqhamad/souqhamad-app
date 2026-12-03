@@ -1,0 +1,22 @@
+diff --git a/android/src/main/java/expo/modules/navigationbar/NavigationBarModule.kt b/android/src/main/java/expo/modules/navigationbar/NavigationBarModule.kt
+index 534443d9c0c62194594c8ce7acdc8b4b9aa16753..0b25be947f2863ea428e24e7c1b2f1fd2e8def9c 100644
+--- a/android/src/main/java/expo/modules/navigationbar/NavigationBarModule.kt
++++ b/android/src/main/java/expo/modules/navigationbar/NavigationBarModule.kt
+@@ -47,6 +47,16 @@ internal fun Window.setNavigationBarStyle(
+     isNavigationBarContrastEnforced = isContrastEnforced
+   }
+-
++
++  // A transparent navigation bar on older One UI versions can ignore the
++  // compatibility controller. Apply the foreground flag to the window itself.
++  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
++    val lightNavigationBars = android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
++    insetsController?.setSystemBarsAppearance(
++      if (hasLightBackground) lightNavigationBars else 0,
++      lightNavigationBars
++    )
++  }
++
+   WindowInsetsControllerCompat(this, decorView).run {
+     isAppearanceLightNavigationBars = hasLightBackground
+   }
