@@ -74,6 +74,7 @@ test("the actual marketplace feed isolates toolbar renders while retaining feed 
           "aria-label": props.accessibilityLabel,
           "aria-hidden": props.accessibilityElementsHidden,
           "data-pointer-events": props.pointerEvents,
+          "data-collapsable": props.collapsable,
           onClick: props.onPress,
         }, props.children);
       });
@@ -217,20 +218,23 @@ test("the actual marketplace feed isolates toolbar renders while retaining feed 
     const result = await page.evaluate(() => {
       const h = globalThis.__feedHarness;
       const before = { counts: { ...h.counts }, geometry: h.geometry() };
+      h.setPlatform("android");
       h.setToolsHidden(true);
       const node = document.querySelector('[data-testid="market-toolbar-tools"]');
-      const hidden = { pointerEvents: node.dataset.pointerEvents, ariaHidden: node.getAttribute("aria-hidden") };
+      const toolProps = () => ({ pointerEvents: node.dataset.pointerEvents, ariaHidden: node.getAttribute("aria-hidden"), collapsable: node.dataset.collapsable });
+      const hidden = toolProps();
       h.setToolsHidden(false);
+      h.setPlatform("web");
       return { before, hidden, after: { counts: h.counts, geometry: h.geometry() },
-        visible: { pointerEvents: node.dataset.pointerEvents, ariaHidden: node.getAttribute("aria-hidden") } };
+        visible: toolProps() };
     });
     assert.ok(result.after.counts.tools >= result.before.counts.tools + 2);
     assert.equal(result.after.counts.feed, result.before.counts.feed);
     assert.equal(result.after.counts.cards, result.before.counts.cards);
     assert.equal(result.after.counts.cardMounts, result.before.counts.cardMounts);
     assert.deepEqual(result.after.geometry, result.before.geometry);
-    assert.deepEqual(result.hidden, { pointerEvents: "none", ariaHidden: "true" });
-    assert.deepEqual(result.visible, { pointerEvents: "auto", ariaHidden: "false" });
+    assert.deepEqual(result.hidden, { pointerEvents: "none", ariaHidden: "true", collapsable: "false" });
+    assert.deepEqual(result.visible, { pointerEvents: "auto", ariaHidden: "false", collapsable: "false" });
   });
 
   await t.test("next-page loading and new inventory still update the feed without remounting existing card nodes", async () => {

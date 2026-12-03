@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { FlatList } from "react-native";
+import { Platform, type FlatList } from "react-native";
 import { usePanGesture } from "react-native-gesture-handler";
 import {
   cancelAnimation, Easing, runOnJS, runOnUI, scrollTo, useAnimatedReaction, useDerivedValue,
   type AnimatedRef, type FrameCallback, useAnimatedScrollHandler, useAnimatedStyle, useFrameCallback, useReducedMotion, useSharedValue, withTiming,
 } from "react-native-reanimated";
-import { advanceToolbarFollow, boundedFeedOffset, clampToolbar, consumeToolbarIntent, manualFeedOffset, settleToolbar, toolbarMotionDuration, TOOLBAR_CHROME } from "./toolbar-motion";
+import { advanceToolbarFollow, boundedFeedOffset, clampToolbar, consumeToolbarIntent, manualFeedOffset, settleToolbar, toolbarMotionDuration, TOOLBAR_ANDROID_REVEAL_THRESHOLD, TOOLBAR_CHROME } from "./toolbar-motion";
 
 export function useMarketToolbar<T>({ feed, categoryRows, locked, manualLocked, onManualStart }: {
   feed: AnimatedRef<FlatList<T>>;
@@ -14,6 +14,7 @@ export function useMarketToolbar<T>({ feed, categoryRows, locked, manualLocked, 
   manualLocked: boolean;
   onManualStart: () => void;
 }) {
+  const revealThreshold = Platform.OS === "android" ? TOOLBAR_ANDROID_REVEAL_THRESHOLD : undefined;
   const [toolsHeight, setToolsHeight] = useState(136);
   const [feedHeight, setFeedHeight] = useState(0);
   const collapse = useSharedValue(0);
@@ -247,7 +248,7 @@ export function useMarketToolbar<T>({ feed, categoryRows, locked, manualLocked, 
       if (next <= 0) { animateFollow(0); followDirection.set(0); pendingDelta.set(0); return; }
       const targetBeforeScroll = followTarget.get();
       if (delta === 0) return;
-      const intent = consumeToolbarIntent(followDirection.get(), pendingDelta.get(), delta);
+      const intent = consumeToolbarIntent(followDirection.get(), pendingDelta.get(), delta, revealThreshold);
       pendingDelta.set(intent.pending);
       followDirection.set(intent.direction);
       if (intent.delta === 0) return;
