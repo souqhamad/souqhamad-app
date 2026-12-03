@@ -66,6 +66,7 @@ export default function config({ config }: ConfigContext): ExpoConfig {
       "expo-image",
       "expo-font",
       "expo-system-ui",
+      ["expo-navigation-bar", { enforceContrast: false, style: "light" }],
       ["expo-secure-store", { faceIDPermission: false }],
       "expo-apple-authentication",
       ["expo-location", {

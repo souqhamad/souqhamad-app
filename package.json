@@ -14,7 +14,6 @@
     "eslint-config-expo": "~58.0.4",
     "expo": "~58.0.26",
     "expo-apple-authentication": "~58.0.3",
-    "expo-blur": "~58.0.6",
     "expo-build-properties": "~58.0.12",
     "expo-clipboard": "~58.0.4",
     "expo-constants": "~58.0.16",
@@ -30,6 +29,7 @@
     "expo-linear-gradient": "~58.0.4",
     "expo-linking": "~58.0.17",
     "expo-location": "~58.0.22",
+    "expo-navigation-bar": "~58.0.4",
     "expo-network": "~58.0.5",
     "expo-notifications": "~58.1.9",
     "expo-router": "~58.0.32",
@@ -73,6 +73,9 @@
       "cross-spawn@7.0.6": "7.1.0",
       "minimatch@10.2.6": "11.0.10",
       "ws@7.5.13": "7.5.14"
+    },
+    "patchedDependencies": {
+      "expo-navigation-bar@58.0.4": "patches/expo-navigation-bar@58.0.4.patch"
     }
   },
   "reanimated": {
@@ -82,6 +85,9 @@
   },
   "expo": {
     "autolinking": {
+      "android": {
+        "buildFromSource": ["expo-navigation-bar"]
+      },
       "ios": {
         "exclude": ["@react-native-google-signin/google-signin"]
       }
