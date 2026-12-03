@@ -71,7 +71,7 @@ export function useFeedback() {
 
 // Existing confirmation semantics, rendered in the application's own theme.
 export const SystemAlert = {
-  alert(title: string, message?: string, buttons?: FeedbackButton[]) {
+  alert(title: string, message?: ReactNode, buttons?: FeedbackButton[]) {
     feedbackStore.openDialog(title, message, buttons?.length ? buttons : [{ text: "حسنًا" }]);
   },
 };
@@ -143,7 +143,9 @@ export function FeedbackHost({ modal = false }: { modal?: boolean }) {
     {dialog && <View style={[styles.dialogBackdrop, { backgroundColor: colors.overlay, paddingTop: insets.top + 20, paddingBottom: insets.bottom + 20 }]} accessibilityViewIsModal>
       <View role="dialog" aria-label={dialog.title} style={[styles.dialog, { backgroundColor: colors.surface, borderColor: colors.border }]}>
         <Text accessibilityRole="header" style={[styles.text, styles.title, { color: colors.text }]}>{dialog.title}</Text>
-        {dialog.message ? <ScrollView style={styles.dialogBody} contentContainerStyle={{ paddingBottom: 4 }}><Text style={[styles.text, { color: colors.muted }]}>{dialog.message}</Text></ScrollView> : null}
+        {dialog.message ? <ScrollView style={styles.dialogBody} contentContainerStyle={{ paddingBottom: 4 }}>
+          {typeof dialog.message === "string" ? <Text style={[styles.text, { color: colors.muted }]}>{dialog.message}</Text> : dialog.message}
+        </ScrollView> : null}
         <View style={styles.buttons}>{dialog.buttons.map((button, index) => <Pressable key={index} accessibilityRole="button" accessibilityLabel={button.text ?? "تأكيد"} onPress={() => feedbackStore.closeDialog(dialog.id, button)} style={({ pressed }) => [styles.dialogButton, { backgroundColor: button.style === "destructive" ? colors.dangerFill : button.style === "cancel" ? colors.subtle : colors.primaryFill, opacity: pressed ? 0.8 : 1 }]}>
           <Text style={[styles.text, styles.buttonText, { color: button.style === "cancel" ? colors.text : colors.onPrimary }]}>{button.text ?? "تأكيد"}</Text>
         </Pressable>)}</View>

@@ -6,13 +6,15 @@ const vm = require("node:vm");
 const ts = require("typescript");
 const { userMessage } = require("../src/core/errors.ts");
 const { canShowListingCardPhoto, getListingCover, getCardThumbnail, getListingCardImageSources } = require("../src/core/listing-image-sources.ts");
+const { formatArabicNumber, formatAttributeLabel, formatAttributeValue, isMonetaryListingAttribute } = require("../src/core/presentation.ts");
 
 function declaration(file, name) {
   const filename = path.resolve(__dirname, file);
   const source = ts.createSourceFile(filename, fs.readFileSync(filename, "utf8"), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   return source.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === name).getText(source);
 }
-const code = ts.transpileModule(`${declaration("../src/features/marketplace/listing-screen.tsx", "ListingScreen")}\n${declaration("../src/ui/index.tsx", "ListingCard")}\nmodule.exports = { ListingScreen, ListingCard };`, {
+const ui = ["ListingCard", "ListingPrice", "SaudiRiyalAmount"].map(name => declaration("../src/ui/index.tsx", name)).join("\n");
+const code = ts.transpileModule(`${declaration("../src/features/marketplace/listing-screen.tsx", "ListingScreen")}\n${ui}\nmodule.exports = { ListingScreen, ListingCard, ListingPrice, SaudiRiyalAmount };`, {
   compilerOptions: { jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
 }).outputText;
 const fixture = (id, fields = {}) => ({ id, sellerId: "seller", category: "cars", status: "published", title: id, images: [], attributes: {}, ...fields });
@@ -30,18 +32,24 @@ function harness(initial = {}, platform = "ios") {
   let base = { data: { listing: fixture("source") }, isPending: false, isError: false };
   let similar = { data: [], isPending: false, isError: false, refetch: () => { requests.push("retry-similar"); } , ...initial };
   let navigationRoutes = [{ name: "(tabs)" }, { name: "listings/[listingId]" }];
+  let categories = [];
   const module = { exports: {} };
   const jsx = (type, props, key) => ({ type, props, key });
   const controls = Object.fromEntries(["View", "FlatList", "Screen", "PageHeader", "Icon", "AppText", "Button", "Card", "Pressable", "Modal", "Field", "EmptyState", "LoadingState", "Image", "ListingCardImage", "ListingNoPhoto", "ListingPhotoPlaceholder", "GalleryPreviewProvider", "ListingCardRecoveryProvider", "GestureHandlerRootView", "ListingGallery", "ProgressiveListingImage"].map(name => [name, name]));
   const photoWindow = { range: { first: 0, last: 2 }, onViewportLayout: () => {}, onScroll: () => {}, onPhotosLayout: () => {} };
   vm.runInNewContext(code, {
     module, exports: module.exports, ...controls,
-    Platform: { OS: platform }, formatArabicNumber: value => String(value),
-    require: name => { assert.equal(name, "react/jsx-runtime"); return { jsx, jsxs: jsx }; },
+    Platform: { OS: platform }, formatArabicNumber, formatAttributeLabel, formatAttributeValue, isMonetaryListingAttribute,
+    useWindowDimensions: () => ({ fontScale: 1 }), listingCardFontSize: 13,
+    require: name => {
+      if (name === "../../assets/saudi-riyal-symbol.png") return fs.realpathSync(path.resolve(__dirname, "../assets/saudi-riyal-symbol.png"));
+      assert.equal(name, "react/jsx-runtime");
+      return { jsx, jsxs: jsx };
+    },
     useFeedback: () => ({}), useTheme: () => ({ colors: {} }), useStyles: () => ({ listing: listingStyle, listingShadow: listingShadowStyle }),
     useLocalSearchParams: () => ({ listingId: "source" }), useAuth: () => ({ user: null }),
     useNavigation: () => ({ getState: () => ({ routes: navigationRoutes }) }),
-    useBootstrap: () => ({ data: { categories: [] } }), useSafeAreaInsets: () => ({ bottom: 0 }),
+    useBootstrap: () => ({ data: { categories } }), useSafeAreaInsets: () => ({ bottom: 0 }),
     useQueryClient: () => ({}), useState: value => [typeof value === "function" ? value() : value, () => {}],
     useRef: current => ({ current }), useEffect: () => {}, useLayoutEffect: fn => effects.push(fn), useMutation: () => ({}),
     useListingPhotoWindow: () => photoWindow,
@@ -55,18 +63,19 @@ function harness(initial = {}, platform = "ios") {
       dismissAll: () => navigations.push(["dismissAll"]),
       replace: route => navigations.push(["replace", route]),
     },
-    fonts: {}, formatPrice: () => "price", StyleSheet: { absoluteFill: {} },
+    fonts: {}, StyleSheet: { absoluteFill: {} },
     canShowListingCardPhoto, getListingCover, getCardThumbnail, getListingCardImageSources, userMessage,
     assetUrl: value => value,
     useScreenActive: () => true, emptySimilarListings: [],
     useListingThumbnailVisibility: () => ({ visible: new Set(["first"]), onViewableItemsChanged: () => {}, viewabilityConfig: {} }),
   });
   return {
-    queries, requests, navigations, photoWindow,
+    queries, requests, navigations, photoWindow, ...module.exports,
     render: () => module.exports.ListingScreen(),
     card: (item, props = {}) => module.exports.ListingCard({ listing: item, ...props }),
     similar: value => { similar = { ...similar, ...value }; },
     base: value => { base = { ...base, ...value }; },
+    categories: value => { categories = value; },
     navigationRoutes: value => { navigationRoutes = value; },
   };
 }
@@ -113,6 +122,19 @@ test("the actual detail places the same native cards after every old section and
   assert.equal(h.navigations[0], "/listings/first");
   assert.equal(nodes(tree, "PageHeader")[0].props.title, "تفاصيل الإعلان");
   assert.ok(nodes(tree, "Button").some(node => node.props.title === "راسل المعلن"));
+});
+
+test("car details show the brand and model once when catalogue data duplicates the listing attributes", () => {
+  const h = harness();
+  h.categories([{ id: "cars", label: "السيارات", options: [{ id: "nissan", label: "نيسان" }], carModels: { nissan: [{ id: "patrol", label: "باترول" }] } }]);
+  const catalogueAttributes = { marketplaceCategoryOption: "nissan", marketplaceCarModel: "patrol" };
+  for (const attributes of [catalogueAttributes, { brand: "نيسان", model: "باترول", ...catalogueAttributes }]) {
+    h.base({ data: { listing: fixture("source", { attributes }) } });
+    const header = nodes(h.render(), "FlatList")[0].props.ListHeaderComponent;
+    const specText = nodes(header, "AppText").map(text);
+    for (const value of ["العلامة", "نيسان", "الموديل", "باترول"]) assert.equal(specText.filter(valueText => valueText === value).length, 1);
+    assert.ok(!specText.includes("تفصيل إضافي"));
+  }
 });
 
 test("zero matches hide the section and independent loading/errors preserve the same detail key", () => {
@@ -165,6 +187,30 @@ test("the actual published card withholds its photo until the matching listing d
 
   const mismatched = h.card({ ...listing, images: [{ ...photo, listingId: "other" }] });
   assert.equal(nodes(mismatched, "ListingCardImage")[0].props.sources.length, 0);
+});
+
+test("the shared listing card shows only numeric prices and labels its icon counts for screen readers", () => {
+  const h = harness();
+  for (const price of [undefined, "bid", "negotiable", -1, NaN, Infinity]) {
+    const card = h.card(fixture("first", { price }));
+    assert.equal(nodes(card, h.SaudiRiyalAmount).length, 0);
+    assert.doesNotMatch(text(card), /على السوم|قابل للتفاوض|السعر/);
+  }
+  for (const fields of [{ price: 0 }, { price: 1250, priceMode: "negotiable" }]) {
+    const card = h.card(fixture("first", { ...fields, views: 27, messageCount: 0 }));
+    const amount = nodes(card, h.SaudiRiyalAmount)[0];
+    const displayedAmount = h.SaudiRiyalAmount(amount.props);
+    assert.match(nodes(displayedAmount, "Image")[0].props.source, /saudi-riyal-symbol\.png$/);
+    assert.deepEqual(nodes(card, "Icon").map(icon => icon.props.name), ["location-outline", "time-outline", "eye-outline", "chatbubbles-outline"]);
+    assert.ok(nodes(card, "Icon").every(icon => icon.props.size === amount.props.size));
+    assert.ok(text(displayedAmount).includes(formatArabicNumber(fields.price)));
+    assert.doesNotMatch(text(card), /قابل للتفاوض|مشاهدة|رسائل/);
+    assert.equal(nodes(card, "Pressable")[0].props.accessibilityHint, `السعر ${formatArabicNumber(fields.price)} ريال سعودي، عدد المشاهدات ${formatArabicNumber(27)}، عدد الرسائل ${formatArabicNumber(0)}`);
+  }
+  const negotiablePrice = h.ListingPrice({ price: 1250.5, priceMode: "negotiable", size: 22 });
+  assert.equal(negotiablePrice.type, h.SaudiRiyalAmount);
+  assert.equal(negotiablePrice.props.note, "(قابل للتفاوض)");
+  assert.equal(text(h.ListingPrice({ price: "bid", size: 22 })), "على السوم");
 });
 
 test("a scrolling card can keep its appearance static while retaining listing navigation", () => {

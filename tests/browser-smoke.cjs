@@ -318,11 +318,14 @@ async function main() {
           await expect(page).toHaveURL(`${origin}/listings/${relatedChain[depth - 1].id}`);
           await page.getByRole('button', { name: relatedChain[depth].title, exact: true }).click();
           await expect(page).toHaveURL(`${origin}/listings/${relatedChain[depth].id}`);
+          const favorite = page.getByRole('button', { name: 'حفظ في المفضلة', exact: true });
+          await expect(favorite).toBeVisible();
           await expect(home).toHaveCSS('background-color', directLink ? 'rgb(55, 126, 101)' : 'rgb(35, 118, 94)');
           const [homeBounds, favoriteBounds] = await Promise.all([
             home.boundingBox(),
-            page.getByRole('button', { name: 'حفظ في المفضلة', exact: true }).boundingBox(),
+            favorite.boundingBox(),
           ]);
+          assert.ok(homeBounds && favoriteBounds, 'Listing actions must have a visible layout');
           assert.ok(homeBounds.x >= 0 && homeBounds.height >= 44 && homeBounds.x + homeBounds.width <= favoriteBounds.x);
           if (depth === 1) {
             await page.getByRole('button', { name: relatedChain[2].title, exact: true }).scrollIntoViewIfNeeded();

@@ -8,21 +8,8 @@ export function formatArabicNumber(value: number) {
   return numberFormatter.format(value);
 }
 
-export function formatPrice(price: number | "bid" | "negotiable" | undefined, priceMode?: string | null) {
-  if (typeof price === "number") {
-    const amount = `${formatArabicNumber(price)} ر.س`;
-    return priceMode === "negotiable" ? `${amount} (قابل للتفاوض)` : amount;
-  }
-
-  if (price === "bid") {
-    return "على السوم";
-  }
-
-  if (price === "negotiable") {
-    return "قابل للتفاوض";
-  }
-
-  return "السعر غير محدد";
+export function isMonetaryListingAttribute(key: string) {
+  return ["askingPrice", "finalPrice", "minPrice", "maxPrice", "originalPrice", "shippingCost"].includes(key);
 }
 
 export function formatCondition(condition: ListingCondition | undefined) {
@@ -233,20 +220,6 @@ export function formatAttributeValue(key: string, value: unknown): string {
 
   if ((key === "mileageKm" || key === "mileage") && typeof value === "number") {
     return `${numberFormatter.format(value)} كم`;
-  }
-
-  if (
-    [
-      "askingPrice",
-      "finalPrice",
-      "minPrice",
-      "maxPrice",
-      "originalPrice",
-      "shippingCost",
-    ].includes(key) &&
-    typeof value === "number"
-  ) {
-    return `${numberFormatter.format(value)} ريال`;
   }
 
   if (["area", "streetWidth"].includes(key) && typeof value === "number") {

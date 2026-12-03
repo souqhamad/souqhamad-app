@@ -20,7 +20,7 @@ function sources() {
     recovery: ts.transpileModule(fs.readFileSync(path.resolve(__dirname, "../src/ui/listing-card-recovery.tsx"), "utf8"), {
       compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
     }).outputText,
-    actual: ts.transpileModule(`const { useState, useRef, useEffect, useLayoutEffect } = require("react");\nconst { View, FlatList, Screen, PageHeader, Icon, AppText, Button, Card, Pressable, Modal, Field, EmptyState, LoadingState, Image, ListingCardRecoveryProvider, GestureHandlerRootView, ListingGallery, ProgressiveListingImage, ListingCard, useFeedback, useTheme, useLocalSearchParams, useNavigation, useAuth, useBootstrap, useSafeAreaInsets, useQueryClient, useMutation, useListingPhotoWindow, useScreenActive, useListingThumbnailVisibility, useQuery, api, parseSimilarListings, router, fonts, formatPrice, StyleSheet, getListingImageSources, assetUrl, createThemedStyles, listingPhotoHeight, listingPhotoGap, Crypto } = require("hosts");\nconst emptySimilarListings = [];\n${styles}\n${screen}`, {
+    actual: ts.transpileModule(`const { useState, useRef, useEffect, useLayoutEffect } = require("react");\nconst { View, FlatList, Screen, PageHeader, Icon, AppText, Button, Card, Pressable, Modal, Field, EmptyState, LoadingState, Image, ListingCardRecoveryProvider, GestureHandlerRootView, ListingGallery, ProgressiveListingImage, ListingCard, useFeedback, useTheme, useLocalSearchParams, useNavigation, useAuth, useBootstrap, useSafeAreaInsets, useQueryClient, useMutation, useListingPhotoWindow, useScreenActive, useListingThumbnailVisibility, useQuery, api, parseSimilarListings, router, fonts, ListingPrice, StyleSheet, getListingImageSources, assetUrl, createThemedStyles, listingPhotoHeight, listingPhotoGap, Crypto } = require("hosts");\nconst emptySimilarListings = [];\n${styles}\n${screen}`, {
       compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
     }).outputText,
   };
@@ -95,7 +95,7 @@ test("similar results retain the actual detail hosts, gallery selection and retu
       useListingThumbnailVisibility: () => ({ visible: new Set(), onViewableItemsChanged: () => {}, viewabilityConfig: {} }),
       useListingPhotoWindow: () => ({ range: { first: 0, last: 1 }, onScroll: () => {}, onViewportLayout: () => {}, onPhotosLayout: () => {} }),
       useQuery: options => options.queryKey[0] === "listing" ? options.queryKey[2] === "similar" ? similar : { data: { listing: sourceListing } } : {},
-      api: {}, parseSimilarListings: () => [], router: { push: route => routes.push(route) }, fonts: {}, formatPrice: () => "100 ريال",
+      api: {}, parseSimilarListings: () => [], router: { push: route => routes.push(route) }, fonts: {}, ListingPrice: () => "100 ريال",
       StyleSheet: { create: value => value, absoluteFill: { position: "absolute", inset: 0 } },
       getListingImageSources: photo => ({ previewSource: photo.displayUrl }), assetUrl: value => value,
       createThemedStyles: create => { const styles = create(colors); return () => styles; }, listingPhotoHeight: 210, listingPhotoGap: 10,
