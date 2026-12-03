@@ -4,6 +4,7 @@ const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
 const ts = require("typescript");
+const { userMessage } = require("../src/core/errors.ts");
 const { canShowListingCardPhoto, getListingCover, getCardThumbnail, getListingCardImageSources } = require("../src/core/listing-image-sources.ts");
 
 function declaration(file, name) {
@@ -28,6 +29,7 @@ function harness(initial = {}, platform = "ios") {
   const listingShadowStyle = { boxShadow: "card shadow" };
   let base = { data: { listing: fixture("source") }, isPending: false, isError: false };
   let similar = { data: [], isPending: false, isError: false, refetch: () => { requests.push("retry-similar"); } , ...initial };
+  let navigationRoutes = [{ name: "(tabs)" }, { name: "listings/[listingId]" }];
   const module = { exports: {} };
   const jsx = (type, props, key) => ({ type, props, key });
   const controls = Object.fromEntries(["View", "FlatList", "Screen", "PageHeader", "Icon", "AppText", "Button", "Card", "Pressable", "Modal", "Field", "EmptyState", "LoadingState", "Image", "ListingCardImage", "ListingNoPhoto", "ListingPhotoPlaceholder", "GalleryPreviewProvider", "ListingCardRecoveryProvider", "GestureHandlerRootView", "ListingGallery", "ProgressiveListingImage"].map(name => [name, name]));
@@ -38,6 +40,7 @@ function harness(initial = {}, platform = "ios") {
     require: name => { assert.equal(name, "react/jsx-runtime"); return { jsx, jsxs: jsx }; },
     useFeedback: () => ({}), useTheme: () => ({ colors: {} }), useStyles: () => ({ listing: listingStyle, listingShadow: listingShadowStyle }),
     useLocalSearchParams: () => ({ listingId: "source" }), useAuth: () => ({ user: null }),
+    useNavigation: () => ({ getState: () => ({ routes: navigationRoutes }) }),
     useBootstrap: () => ({ data: { categories: [] } }), useSafeAreaInsets: () => ({ bottom: 0 }),
     useQueryClient: () => ({}), useState: value => [typeof value === "function" ? value() : value, () => {}],
     useRef: current => ({ current }), useEffect: () => {}, useLayoutEffect: fn => effects.push(fn), useMutation: () => ({}),
@@ -46,9 +49,14 @@ function harness(initial = {}, platform = "ios") {
     Crypto: { randomUUID: () => "00000000-0000-4000-8000-000000000001" },
     api: { get: async (...args) => { requests.push(args); return { listings: [] }; } },
     parseSimilarListings: value => value.listings,
-    router: { push: route => navigations.push(route) },
+    router: {
+      push: route => navigations.push(route),
+      dismissTo: route => navigations.push(["dismissTo", route]),
+      dismissAll: () => navigations.push(["dismissAll"]),
+      replace: route => navigations.push(["replace", route]),
+    },
     fonts: {}, formatPrice: () => "price", StyleSheet: { absoluteFill: {} },
-    canShowListingCardPhoto, getListingCover, getCardThumbnail, getListingCardImageSources,
+    canShowListingCardPhoto, getListingCover, getCardThumbnail, getListingCardImageSources, userMessage,
     assetUrl: value => value,
     useScreenActive: () => true, emptySimilarListings: [],
     useListingThumbnailVisibility: () => ({ visible: new Set(["first"]), onViewableItemsChanged: () => {}, viewabilityConfig: {} }),
@@ -59,8 +67,25 @@ function harness(initial = {}, platform = "ios") {
     card: (item, props = {}) => module.exports.ListingCard({ listing: item, ...props }),
     similar: value => { similar = { ...similar, ...value }; },
     base: value => { base = { ...base, ...value }; },
+    navigationRoutes: value => { navigationRoutes = value; },
   };
 }
+
+test("detail keeps both back and Home available in loaded, loading and error states", () => {
+  const h = harness();
+  for (const status of [{}, { isPending: true }, { isPending: false, isError: true }]) {
+    h.base(status);
+    const header = nodes(h.render(), "PageHeader")[0];
+    assert.equal(header.props.back, true);
+    const home = nodes(header.props.right, "Button").find(button => button.props.title === "الرئيسية");
+    assert.ok(home);
+    home.props.onPress();
+  }
+  assert.deepEqual(h.navigations, Array.from({ length: 3 }, () => ["dismissTo", "/"]));
+  h.navigationRoutes(Array.from({ length: 10 }, () => ({ name: "listings/[listingId]" })));
+  nodes(nodes(h.render(), "PageHeader")[0].props.right, "Button")[0].props.onPress();
+  assert.deepEqual(h.navigations.slice(-2), [["dismissAll"], ["replace", "/"]]);
+});
 
 test("the actual detail places the same native cards after every old section and the ad ID", () => {
   const h = harness({ data: [fixture("first"), fixture("second")] });

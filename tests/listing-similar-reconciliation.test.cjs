@@ -20,7 +20,7 @@ function sources() {
     recovery: ts.transpileModule(fs.readFileSync(path.resolve(__dirname, "../src/ui/listing-card-recovery.tsx"), "utf8"), {
       compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
     }).outputText,
-    actual: ts.transpileModule(`const { useState, useRef, useEffect, useLayoutEffect } = require("react");\nconst { View, FlatList, Screen, PageHeader, Icon, AppText, Button, Card, Pressable, Modal, Field, EmptyState, LoadingState, Image, ListingCardRecoveryProvider, GestureHandlerRootView, ListingGallery, ProgressiveListingImage, ListingCard, useFeedback, useTheme, useLocalSearchParams, useAuth, useBootstrap, useSafeAreaInsets, useQueryClient, useMutation, useListingPhotoWindow, useScreenActive, useListingThumbnailVisibility, useQuery, api, parseSimilarListings, router, fonts, formatPrice, StyleSheet, getListingImageSources, assetUrl, createThemedStyles, listingPhotoHeight, listingPhotoGap, Crypto } = require("hosts");\nconst emptySimilarListings = [];\n${styles}\n${screen}`, {
+    actual: ts.transpileModule(`const { useState, useRef, useEffect, useLayoutEffect } = require("react");\nconst { View, FlatList, Screen, PageHeader, Icon, AppText, Button, Card, Pressable, Modal, Field, EmptyState, LoadingState, Image, ListingCardRecoveryProvider, GestureHandlerRootView, ListingGallery, ProgressiveListingImage, ListingCard, useFeedback, useTheme, useLocalSearchParams, useNavigation, useAuth, useBootstrap, useSafeAreaInsets, useQueryClient, useMutation, useListingPhotoWindow, useScreenActive, useListingThumbnailVisibility, useQuery, api, parseSimilarListings, router, fonts, formatPrice, StyleSheet, getListingImageSources, assetUrl, createThemedStyles, listingPhotoHeight, listingPhotoGap, Crypto } = require("hosts");\nconst emptySimilarListings = [];\n${styles}\n${screen}`, {
       compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
     }).outputText,
   };
@@ -89,6 +89,7 @@ test("similar results retain the actual detail hosts, gallery selection and retu
       Modal: props => props.visible ? React.createElement("div", { style: { position: "fixed", inset: 0, zIndex: 20, background: "white" } }, props.children) : null,
       useFeedback: () => ({}), useTheme: () => ({ colors }),
       useLocalSearchParams: () => ({ listingId: "source" }), useAuth: () => ({ user: null }), useBootstrap: () => ({ data: { categories: [] } }),
+      useNavigation: () => ({}),
       useSafeAreaInsets: () => ({ bottom: 34 }), useQueryClient: () => ({}), useMutation: () => ({}),
       useScreenActive: () => true,
       useListingThumbnailVisibility: () => ({ visible: new Set(), onViewableItemsChanged: () => {}, viewabilityConfig: {} }),

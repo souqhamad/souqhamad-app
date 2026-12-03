@@ -209,17 +209,19 @@ export function PageHeader({
   title,
   subtitle,
   back,
+  compact,
   right,
 }: {
   title: string;
   subtitle?: string;
   back?: boolean;
+  compact?: boolean;
   right?: ReactNode;
 }) {
   const s = useStyles();
   return (
-    <View style={s.pageHeader}>
-      <View style={s.headerTitle}>
+    <View style={[s.pageHeader, compact && s.compactPageHeader]}>
+      <View style={[s.headerTitle, compact && s.compactHeaderTitle]}>
         {back ? (
           <Pressable
             accessibilityRole="button"
@@ -233,7 +235,7 @@ export function PageHeader({
           </Pressable>
         ) : null}
         <View style={{ flex: 1, minWidth: 0 }}>
-          <AppText variant="heading" numberOfLines={1} style={s.pageTitle}>{title}</AppText>
+          <AppText variant="heading" numberOfLines={compact ? 2 : 1} style={[s.pageTitle, compact && s.compactPageTitle]}>{title}</AppText>
           {subtitle ? <AppText variant="caption">{subtitle}</AppText> : null}
         </View>
       </View>
@@ -550,12 +552,15 @@ const useStyles = createThemedStyles((colors) => StyleSheet.create({
     gap: 8,
   },
   pageTitle: { fontSize: 18, lineHeight: 28 },
+  compactPageHeader: { paddingHorizontal: 8, gap: 6 },
+  compactPageTitle: { fontSize: 16, lineHeight: 21 },
   headerTitle: {
     flex: 1,
     flexDirection: "row-reverse",
     alignItems: "center",
     gap: 12,
   },
+  compactHeaderTitle: { gap: 6 },
   iconButton: {
     width: 44,
     height: 44,
