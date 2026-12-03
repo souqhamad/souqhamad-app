@@ -40,6 +40,12 @@ const listing = {
   images: [{ id: 'test-pending-image', listingId, status: 'pending_review', isPrimary: true,
     originalUrl: `${fixtureOrigin}/test-assets/pending.svg`, displayUrl: `${fixtureOrigin}/test-assets/pending.svg`, thumbnailUrl: `${fixtureOrigin}/test-assets/pending.svg` }],
 };
+const relatedChain = Array.from({ length: 11 }, (_, index) => index === 0 ? listing : {
+  ...listing,
+  id: `test-related-${index}`,
+  title: `إعلان مشابه للاختبار ${index}`,
+  images: [],
+});
 const reconnectImage = `${fixtureOrigin}/test-assets/reconnect.svg`;
 const reconnectDisplay = `${fixtureOrigin}/test-assets/reconnect-display.webp`;
 const reconnectListing = {
@@ -131,6 +137,16 @@ async function fixtureContext(browser, authenticated, label) {
       }
       if (label === 'confirmed-photo-absence') return json({ listings: [noPhotoListing], pagination });
       return json({ listings: [listing], pagination });
+    }
+    if (label === 'listing-home' && request.method() === 'GET') {
+      const [, id, action] = /^\/api\/marketplace\/listings\/([^/]+)(?:\/(favorite|similar-follow))?$/.exec(url.pathname) || [];
+      const index = relatedChain.findIndex(item => item.id === id);
+      if (index >= 0) {
+        if (action === 'favorite') return json({ listingId: id, isFavorite: index === 0 && state.favorite, canFavorite: true });
+        if (action === 'similar-follow') return json({ isFollowing: false, canFollow: true });
+        if (url.searchParams.get('view') === 'similar') return json({ listings: relatedChain.slice(index + 1, index + 2) });
+        return json({ listing: relatedChain[index] });
+      }
     }
     if (url.pathname === `/api/marketplace/listings/${listingId}` && request.method() === 'GET') return json({ listing });
     if (url.pathname === `/api/marketplace/listings/${listingId}/favorite`) {
@@ -279,6 +295,46 @@ async function main() {
     await runCase('policy UI displays original local policy text from intercepted bootstrap', async () => {
       const { context, page } = await fixtureContext(browser, false, 'policy');
       try { await page.goto(origin + '/policies/terms'); await expect(page.getByText(policies.terms.sections[0].body, { exact: true })).toBeVisible(); await expect(page.getByText(`آخر تحديث: ${policies.terms.updatedAt}`, { exact: true })).toBeVisible(); } finally { await context.close(); }
+    });
+    await runCase('listing Home stays fixed and exits a short or long chain of related ads', async () => {
+      for (const entry of ['/', '/favorites', `/listings/${listingId}`]) {
+        const directLink = entry.startsWith('/listings/');
+        const depth = entry === '/' ? 1 : 10;
+        const { context, page, state } = await fixtureContext(browser, entry === '/favorites', 'listing-home');
+        try {
+          await page.setViewportSize({ width: 320, height: 650 });
+          if (directLink) await page.emulateMedia({ colorScheme: 'dark' });
+          state.favorite = entry === '/favorites';
+          await page.goto(origin + entry);
+          if (!directLink) await page.getByRole('button', { name: title, exact: true }).click();
+          const home = page.getByRole('button', { name: 'الرئيسية', exact: true });
+          await expect(home).toBeInViewport();
+          for (const item of relatedChain.slice(1, depth + 1)) {
+            await page.getByRole('button', { name: item.title, exact: true }).click();
+            await expect(page).toHaveURL(`${origin}/listings/${item.id}`);
+            await expect(home).toBeInViewport();
+          }
+          await page.getByRole('button', { name: 'رجوع', exact: true }).click();
+          await expect(page).toHaveURL(`${origin}/listings/${relatedChain[depth - 1].id}`);
+          await page.getByRole('button', { name: relatedChain[depth].title, exact: true }).click();
+          await expect(page).toHaveURL(`${origin}/listings/${relatedChain[depth].id}`);
+          await expect(home).toHaveCSS('background-color', directLink ? 'rgb(55, 126, 101)' : 'rgb(35, 118, 94)');
+          const [homeBounds, favoriteBounds] = await Promise.all([
+            home.boundingBox(),
+            page.getByRole('button', { name: 'حفظ في المفضلة', exact: true }).boundingBox(),
+          ]);
+          assert.ok(homeBounds.x >= 0 && homeBounds.height >= 44 && homeBounds.x + homeBounds.width <= favoriteBounds.x);
+          if (depth === 1) {
+            await page.getByRole('button', { name: relatedChain[2].title, exact: true }).scrollIntoViewIfNeeded();
+            await expect(home).toBeInViewport();
+            assert.equal((await home.boundingBox()).y, homeBounds.y);
+          }
+          await home.click();
+          await expect(page).toHaveURL(`${origin}/`);
+          await expect(page.getByLabel('البحث في السوق')).toBeVisible();
+          await expect(page.getByTestId('market-feed').getByRole('button', { name: title, exact: true })).toBeVisible();
+        } finally { await context.close(); }
+      }
     });
     await runCase('authenticated detail reports other/details and refreshes favorite cache', async () => {
       const { context, page, state } = await fixtureContext(browser, true, 'detail-actions');

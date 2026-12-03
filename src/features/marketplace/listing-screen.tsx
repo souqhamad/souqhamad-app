@@ -5,7 +5,7 @@ import { createThemedStyles, useTheme } from "../../ui/theme-context";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { FlatList, I18nManager, Linking, Modal, Pressable, Share, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useLocalSearchParams, router } from "expo-router";
+import { useLocalSearchParams, useNavigation, router } from "expo-router";
 import { Image } from "expo-image";
 import {
   GestureDetector,
@@ -177,6 +177,7 @@ export default function ListingScreen() {
   const { colors } = useTheme();
   const s = useStyles();
   const { listingId } = useLocalSearchParams<{ listingId: string }>();
+  const navigation = useNavigation();
   const { user } = useAuth();
   const bootstrap = useBootstrap();
   const insets = useSafeAreaInsets();
@@ -354,17 +355,32 @@ export default function ListingScreen() {
       setError(userMessage(e, "تعذّر إرسال البلاغ. حاول مجددًا."));
     }
   }
+  const homeButton = (
+    <Button
+      title="الرئيسية"
+      style={s.headerHome}
+      onPress={() => {
+        if (navigation.getState()?.routes.some(route => route.name === "(tabs)")) {
+          router.dismissTo("/");
+        } else {
+          // A direct link can open details before any marketplace tab exists.
+          router.dismissAll();
+          router.replace("/");
+        }
+      }}
+    />
+  );
   if (listing.isPending)
     return (
       <Screen>
-        <PageHeader title="تفاصيل الإعلان" back />
+        <PageHeader title="تفاصيل الإعلان" back compact right={homeButton} />
         <LoadingState />
       </Screen>
     );
   if (listing.isError || !listing.data)
     return (
       <Screen>
-        <PageHeader title="تفاصيل الإعلان" back />
+        <PageHeader title="تفاصيل الإعلان" back compact right={homeButton} />
         <EmptyState
           title="الإعلان غير متاح"
           message={userMessage(listing.error, "تعذّر تحميل الإعلان. أعد المحاولة.")}
@@ -393,10 +409,13 @@ export default function ListingScreen() {
         <PageHeader
           title="تفاصيل الإعلان"
           back
+          compact
           right={
-            <View style={{ flexDirection: "row", gap: 16 }}>
+            <View style={s.headerActions}>
               <Pressable
+                accessibilityRole="button"
                 accessibilityLabel="مشاركة الإعلان"
+                style={s.headerIcon}
                 onPress={() =>
                   void Share.share({
                     title: item.title,
@@ -409,7 +428,9 @@ export default function ListingScreen() {
                 <Icon name="share-outline" />
               </Pressable>
               <Pressable
+                accessibilityRole="button"
                 accessibilityLabel="حفظ في المفضلة"
+                style={s.headerIcon}
                 onPress={() => requireUser(() => favorite.mutate())}
               >
                 <Icon
@@ -417,6 +438,7 @@ export default function ListingScreen() {
                   color={favorited ? colors.danger : colors.text}
                 />
               </Pressable>
+              {homeButton}
             </View>
           }
         />
@@ -732,6 +754,9 @@ export default function ListingScreen() {
   );
 }
 const useStyles = createThemedStyles((colors) => StyleSheet.create({
+  headerActions: { flexDirection: "row-reverse", alignItems: "center", gap: 2 },
+  headerIcon: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  headerHome: { borderRadius: 13, paddingHorizontal: 12, marginLeft: 3 },
   photos: { gap: listingPhotoGap },
   photoFrame: {
     height: listingPhotoHeight,
