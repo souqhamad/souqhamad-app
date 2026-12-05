@@ -73,6 +73,10 @@ async function main() {
       const text = page.getByText("تم حفظ بيانات حسابك", { exact: true });
       const card = await text.evaluate(element => getComputedStyle(element.parentElement).backgroundColor);
       assert.equal(card, theme === "dark" ? "rgb(34, 46, 40)" : "rgb(255, 255, 255)");
+      const noticeBox = await text.locator("..").boundingBox();
+      const backBox = await page.getByRole("button", { name: "رجوع", exact: true }).boundingBox();
+      assert.ok(noticeBox && backBox && noticeBox.y >= backBox.y + backBox.height,
+        "The notification must appear below the header navigation");
       await page.screenshot({ path: path.join(output, `account-save-${theme}.png`) });
       await page.getByRole("button", { name: "إغلاق الرسالة", exact: true }).click();
       state.failure = true;
@@ -87,6 +91,17 @@ async function main() {
       await expect(page.getByText("الخدمة غير متاحة مؤقتًا. حاول لاحقًا.", { exact: true })).toHaveCount(0);
       await expect(page.getByRole("textbox").first()).toHaveValue("بيانات تبقى عند الفشل");
     }, theme);
+
+    await scenario(browser, "appearance-changes-without-a-notification", async ({ page }) => {
+      await page.goto(fixture.origin + "/account");
+      for (const [name, scheme] of [["داكن", "dark"], ["فاتح", "light"]]) {
+        const option = page.getByRole("radio", { name, exact: true });
+        await option.click();
+        await expect(option).toHaveAttribute("aria-checked", "true");
+        await expect.poll(() => page.evaluate(() => document.documentElement.style.colorScheme)).toBe(scheme);
+        await expect(page.getByRole("button", { name: "إغلاق الرسالة", exact: true })).toHaveCount(0);
+      }
+    });
 
     await scenario(browser, "account-delete-confirm-cancel", async ({ page, context }) => {
       await page.clock.install();

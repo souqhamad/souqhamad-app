@@ -1,5 +1,5 @@
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { AccessibilityInfo, AppState, BackHandler, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactNode } from "react";
+import { AccessibilityInfo, AppState, BackHandler, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useIsFocused, usePathname } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -11,6 +11,12 @@ import { fonts } from "./theme";
 import { useTheme } from "./theme-context";
 
 const Context = createContext(false);
+const messageIcons = {
+  success: "checkmark-circle-outline",
+  error: "alert-circle-outline",
+  warning: "warning-outline",
+  info: "information-circle-outline",
+} as const satisfies Record<FeedbackTone, ComponentProps<typeof Ionicons>["name"]>;
 
 export function FeedbackProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
@@ -84,6 +90,7 @@ export function FeedbackHost({ modal = false }: { modal?: boolean }) {
   const focused = useIsFocused();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
+  const { fontScale } = useWindowDimensions();
   const snapshot = useSyncExternalStore(feedbackStore.subscribe, feedbackStore.getSnapshot, feedbackStore.getSnapshot);
   const [host, setHost] = useState<number | null>(null);
   const [appActive, setAppActive] = useState(AppState.currentState === "active");
@@ -128,15 +135,26 @@ export function FeedbackHost({ modal = false }: { modal?: boolean }) {
     return () => sub.remove();
   }, [close, dialog]);
   if (!owns || (!message && !dialog)) return null;
-  const foreground = message?.tone === "error" ? colors.danger : message?.tone === "success" ? colors.success : message?.tone === "warning" ? colors.warning : colors.info;
-  const tint = message?.tone === "error" ? colors.dangerSoft : message?.tone === "success" ? colors.successSoft : colors.infoSoft;
+  const tone = message?.tone === "error" ? "danger" : message?.tone ?? "info";
+  const foreground = colors[tone];
+  const tint = colors[`${tone}Soft`];
+  // Allow room below a title and subtitle even when the system text size changes.
+  const toastTop = insets.top + Math.max(58, Math.ceil(48 * fontScale + 14)) + 8;
   return <View pointerEvents="box-none" style={styles.layer}>
-    {message && !dialog && <View style={[styles.toastPosition, { top: insets.top + 56 }]} pointerEvents="box-none">
+    {message && !dialog && <View style={[styles.toastPosition, { top: toastTop }]} pointerEvents="box-none">
       <View style={[styles.toast, { backgroundColor: colors.surface, borderColor: colors.border, shadowColor: colors.shadow }]}>
-        <View style={[styles.glyph, { backgroundColor: tint }]}><Ionicons name={message.tone === "success" ? "checkmark-circle-outline" : message.tone === "error" ? "alert-circle-outline" : "information-circle-outline"} color={foreground} size={23} /></View>
+        <View style={[styles.accent, { backgroundColor: foreground }]} />
+        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.glyph, { backgroundColor: tint }]}>
+          <Ionicons name={messageIcons[message.tone]} color={foreground} size={21} />
+        </View>
         <Text accessibilityLiveRegion={message.tone === "error" ? "assertive" : "polite"} style={[styles.text, styles.message, { color: colors.text }]}>{message.message}</Text>
-        <Pressable accessibilityRole="button" accessibilityLabel="إغلاق الرسالة" onPress={() => feedbackStore.dismiss(message.id)} style={styles.close}>
-          <Ionicons name="close" size={20} color={colors.muted} />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="إغلاق الرسالة"
+          onPress={() => feedbackStore.dismiss(message.id)}
+          style={({ pressed }) => [styles.close, pressed && { backgroundColor: colors.subtle }]}
+        >
+          <Ionicons name="close" size={18} color={colors.muted} />
         </Pressable>
       </View>
     </View>}
@@ -155,12 +173,17 @@ export function FeedbackHost({ modal = false }: { modal?: boolean }) {
 }
 const styles = StyleSheet.create({
   layer: { position: "absolute", top: 0, bottom: 0, left: 0, right: 0, zIndex: 10000, elevation: 30 },
-  toastPosition: { position: "absolute", left: 12, right: 12, alignItems: "center" },
-  toast: { width: "100%", maxWidth: 520, flexDirection: "row-reverse", alignItems: "center", gap: 9, padding: 10, borderRadius: 18, borderWidth: 1, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.13, shadowRadius: 12, elevation: 6 },
-  glyph: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
+  toastPosition: { position: "absolute", left: 14, right: 14, alignItems: "center" },
+  toast: {
+    width: "100%", maxWidth: 460, minHeight: 60, flexDirection: "row-reverse", alignItems: "center",
+    gap: 8, paddingVertical: 7, paddingLeft: 6, paddingRight: 12, borderRadius: 16, borderWidth: 1,
+    shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.12, shadowRadius: 9, elevation: 5,
+  },
+  accent: { position: "absolute", top: 12, bottom: 12, right: 0, width: 3, borderRadius: 2 },
+  glyph: { width: 36, height: 36, borderRadius: 12, alignItems: "center", justifyContent: "center" },
   text: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 25, textAlign: "right", writingDirection: "rtl" },
-  message: { flex: 1, minWidth: 0 },
-  close: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
+  message: { flex: 1, minWidth: 0, fontFamily: fonts.medium, lineHeight: 23 },
+  close: { width: 44, height: 44, borderRadius: 12, alignItems: "center", justifyContent: "center" },
   dialogBackdrop: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 20 },
   dialog: { width: "100%", maxWidth: 460, maxHeight: "85%", borderWidth: 1, borderRadius: 24, padding: 20, gap: 14 },
   title: { fontFamily: fonts.bold, fontSize: 18, lineHeight: 30 },

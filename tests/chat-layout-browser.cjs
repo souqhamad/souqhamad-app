@@ -289,6 +289,22 @@ async function main() {
       for (const [index, height] of [915, 500, 915].entries()) result.measurements.push(
         await verifyLayout(page, `hamad-conversation-${index}`, height, baseline.y, selectors),
       );
+      await page.setViewportSize({ width: 412, height: 500 });
+      await input.fill("نص لم أرسله بعد");
+      await page.getByRole("button", { name: "جديدة", exact: true }).click();
+      const dialog = page.getByRole("dialog", { name: "محادثة جديدة", exact: true });
+      const start = dialog.getByRole("button", { name: "ابدأ من جديد", exact: true });
+      await expect(start).toBeVisible();
+      const startBox = await start.boundingBox();
+      assert.ok(startBox && startBox.y + startBox.height <= 500, "The confirmation action must fit in the short viewport");
+      await dialog.getByRole("button", { name: "إلغاء", exact: true }).click();
+      await expect(input).toHaveValue("نص لم أرسله بعد");
+      await expect(page.getByText(latestAssistantMessage, { exact: false })).toBeVisible();
+      await page.getByRole("button", { name: "جديدة", exact: true }).click();
+      await start.click();
+      await expect(input).toHaveValue("");
+      await expect(page.getByTestId("hamad-assistant-message")).toHaveCount(0);
+      assert.equal(requests.length, 1, "Starting a new local conversation does not send a chat request");
     });
     await scenario(browser, "listing-form-opens-directly-and-preview-does-not-write", async ({ page, requests }) => {
       await page.goto(fixture.origin);

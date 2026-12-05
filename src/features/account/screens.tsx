@@ -201,7 +201,6 @@ export function AccountScreen() {
 }
 
 function AppearanceSettings() {
-  const feedback = useFeedback();
   const { colors, preference, setPreference } = useTheme();
   const local = useLocalStyles();
   const options = [
@@ -224,7 +223,6 @@ function AppearanceSettings() {
             onPress={() => {
               if (selected) return;
               setPreference(option.value);
-              feedback.info(`المظهر: ${option.label}`);
             }}
             style={[local.appearanceOption, selected && local.appearanceSelected]}
           >

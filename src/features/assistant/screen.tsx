@@ -1,9 +1,9 @@
-import { SystemAlert as Alert, useFeedback } from "../../ui/feedback";
+import { useFeedback } from "../../ui/feedback";
 import { createThemedStyles, useTheme } from "../../ui/theme-context";
-import React, { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
-import { AppState, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import React, { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
+import { AppState, Keyboard, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { ChatKeyboardLayout } from "../../ui/chat-keyboard-layout";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import * as Crypto from "expo-crypto";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
@@ -48,6 +48,8 @@ function Conversation({ ownerId }: { ownerId: string }) {
   const conversationId = useRef(Crypto.randomUUID());
   const tokenAtMount = useRef(getSessionToken());
   const mounted = useRef(true);
+  const composerFocused = useRef(false);
+  const cancelPendingReset = useRef<(() => void) | null>(null);
   const sendPending = useRef(false);
   const list = useRef<ComponentRef<typeof ScrollView>>(null);
   const bottomAnchor = useMemo(() => createConversationBottomAnchor(ownerId), [ownerId]);
@@ -95,6 +97,8 @@ function Conversation({ ownerId }: { ownerId: string }) {
   });
   const busy = status === "submitted" || status === "streaming";
 
+  useFocusEffect(useCallback(() => () => cancelPendingReset.current?.(), []));
+
   useEffect(() => {
     mounted.current = true;
     let cancelled = false;
@@ -140,8 +144,8 @@ function Conversation({ ownerId }: { ownerId: string }) {
       sendPending.current = false;
     }
   };
-  const reset = () =>
-    Alert.alert("محادثة جديدة", "سيُمسح النص المحفوظ لهذه المحادثة من هذا الجهاز.", [
+  const confirmReset = () =>
+    feedback.alert("محادثة جديدة", "سيُمسح النص المحفوظ لهذه المحادثة من هذا الجهاز.", [
       { text: "إلغاء", style: "cancel" },
       { text: "ابدأ من جديد", onPress: () => {
         void stop();
@@ -154,6 +158,32 @@ function Conversation({ ownerId }: { ownerId: string }) {
         });
       } },
     ]);
+
+  const reset = () => {
+    if (cancelPendingReset.current) return;
+    const waitForKeyboard = Platform.OS !== "web" && (Keyboard.isVisible() || composerFocused.current);
+    if (!waitForKeyboard) {
+      Keyboard.dismiss();
+      confirmReset();
+      return;
+    }
+
+    const open = () => {
+      if (cancelPendingReset.current !== cancel) return;
+      cancel();
+      confirmReset();
+    };
+    const listener = Keyboard.addListener("keyboardDidHide", open);
+    // A hardware keyboard or older Android window may not emit a hide event.
+    const fallback = setTimeout(open, 600);
+    const cancel = () => {
+      listener.remove();
+      clearTimeout(fallback);
+      cancelPendingReset.current = null;
+    };
+    cancelPendingReset.current = cancel;
+    Keyboard.dismiss();
+  };
 
   return (
     <Screen scroll={false}>
@@ -224,6 +254,8 @@ function Conversation({ ownerId }: { ownerId: string }) {
           <View style={s.inputRow}>
             <View style={s.grow}>
               <Field value={text} onChangeText={setText} placeholder="اسأل حمد…" multiline maxLength={12_000}
+                onFocus={() => { composerFocused.current = true; }}
+                onBlur={() => { composerFocused.current = false; }}
                 editable={ready && !busy} style={{ minHeight: 52, maxHeight: 130 }} />
             </View>
             <Pressable
